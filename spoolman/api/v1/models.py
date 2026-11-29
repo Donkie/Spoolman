@@ -210,6 +210,13 @@ class Tag(BaseModel):
         return Tag(uid=item.uid, format=item.format, added=item.added)
 
 
+class Location(BaseModel):
+    name: str = Field(description="Name of the location.", examples=["Storage Shelf A"])
+    extra: dict[str, str] = Field(
+        description=_extra_fields_description("location"),
+    )
+
+
 class Filament(BaseModel):
     id: int = Field(description="Unique internal ID of this filament type.")
     registered: SpoolmanDateTime = Field(description="When the filament was registered in the database. UTC Timezone.")

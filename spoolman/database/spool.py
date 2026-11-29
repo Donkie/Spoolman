@@ -24,6 +24,7 @@ from spoolman.api.v1.models import (
     _sanitize_multi_color_hexes,
 )
 from spoolman.database import filament, models
+from spoolman.database import location as db_location
 from spoolman.database.extra_field_query import (
     ExtraFieldJoin,
     apply_extra_field_filters_and_sort,
@@ -1358,6 +1359,7 @@ async def rename_location(
     await db.execute(
         sqlalchemy.update(models.Spool).where(models.Spool.location == current_name).values(location=new_name),
     )
+    await db_location.rename(db, current_name, new_name)
     await db.commit()
 
 
@@ -1391,6 +1393,7 @@ async def rename_field_value(
         if len(new_value) > LOCATION_MAX_LENGTH:
             raise ValueError(f"A location can be at most {LOCATION_MAX_LENGTH} characters.")
         stmt = sqlalchemy.update(models.Spool).where(models.Spool.location == value).values(location=new_value)
+        await db_location.rename(db, value, new_value)
     elif field.startswith(EXTRA_FIELD_PREFIX):
         field_key = _extra_field_key(await get_extra_fields(db, EntityType.spool), field)
         # Match on the DB-decoded scalar, so which JSON encoding wrote the value doesn't matter;
