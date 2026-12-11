@@ -241,7 +241,7 @@ async def startup() -> None:
 
     logger.info("Startup complete.")
 
-    if env.is_docker() and not env.is_data_dir_mounted():
+    if env.is_docker() and env.is_database_in_data_dir() and not env.is_data_dir_mounted():
         logger.warning("!!!! WARNING !!!!")
         logger.warning("!!!! WARNING !!!!")
         logger.warning("The data directory is not mounted.")
