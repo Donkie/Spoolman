@@ -86,6 +86,12 @@
 		flex: none;
 		background: var(--surface);
 		border-bottom: 1px solid var(--border);
+		/* Installed as a home-screen app / PWA, viewport-fit=cover lets the page
+		   paint edge-to-edge behind the status bar and notch, which would push the
+		   logo and action buttons out of reach. The safe-area inset keeps the row
+		   below them; in a normal browser tab (and everywhere without a notch) the
+		   inset is 0, so this is a no-op. */
+		padding-top: env(safe-area-inset-top);
 	}
 	.row {
 		display: flex;
