@@ -4,7 +4,7 @@ import { getJson, postJson, deleteJson } from './http';
 // custom fields available on each entity type; values live in each entity's
 // `extra` map.
 
-export type EntityType = 'spool' | 'filament' | 'vendor';
+export type EntityType = 'spool' | 'filament' | 'vendor' | 'location';
 
 export enum FieldType {
 	text = 'text',
