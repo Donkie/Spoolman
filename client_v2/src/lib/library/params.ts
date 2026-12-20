@@ -1,7 +1,7 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import type { EntityKind, Selection } from '$lib/types';
-import { isGroupOrderable, defaultSortAsc, catalogSortAsc, catalogSortField } from '$lib/utils/library';
+import { defaultSortAsc, catalogSortAsc, catalogSortField } from '$lib/utils/library';
 import { isDateFilterProp, parseDateFilter } from './dateFilter';
 import { rememberedView, rememberView } from './viewPrefs';
 
@@ -175,13 +175,9 @@ export function parseLibraryState(params: URLSearchParams): LibraryState {
 
 	const rawGroup = group && GROUP_MODES.includes(group) ? group : DEFAULTS.group;
 	const sortKey = params.get('sort') ?? DEFAULTS.sortKey;
-	// Enforce the grouped-view invariant: a group can only be ordered by a
-	// group-orderable sort. A hand-crafted or stale URL pairing a grouping with a
-	// per-spool sort renders flat, honouring the more specific sort intent. (Our
-	// own mutators never emit such a pairing — see setSortKey/setGroup.)
 	return {
 		...common,
-		group: isGroupOrderable(sortKey, rawGroup) ? rawGroup : 'none',
+		group: rawGroup,
 		sortKey
 	};
 }
@@ -288,11 +284,11 @@ export function rememberedViewHref(url: URL): string | null {
 function navigate(next: LibraryState, replace = false): void {
 	// Remember the layout the user is navigating to, so returning to the Library
 	// from another page restores it. Recorded here rather than in setGroup /
-	// setSortKey so it always matches the view actually shown, including
-	// setGroup's fallback to the default sort. Back/forward doesn't come through
-	// here: stepping through history replays old views without redefining what
-	// "the Library" means next time it's opened fresh. Only the spool view is
-	// remembered; a catalog's layout means nothing to the spool list.
+	// setSortKey so it always matches the view actually shown. Back/forward
+	// doesn't come through here: stepping through history replays old views
+	// without redefining what "the Library" means next time it's opened fresh.
+	// Only the spool view is remembered; a catalog's layout means nothing to the
+	// spool list.
 	if (next.view === 'spools') {
 		rememberView({
 			group: next.group,
@@ -318,19 +314,7 @@ function navigate(next: LibraryState, replace = false): void {
 // --- mutators (each preserves the old ui-store semantics) ------------------
 
 export function setGroup(group: GroupMode): void {
-	const s = currentState();
-	// Every catalog sort orders sections and rows alike, so nothing to reconcile.
-	if (s.view !== 'spools') {
-		navigate({ ...s, group, page: DEFAULTS.page });
-		return;
-	}
-	// A group can only be ordered three ways; if the active sort isn't one of
-	// them, fall back to the default group ordering so the new view is coherent
-	// rather than silently sorting only within groups.
-	const keepSort = isGroupOrderable(s.sortKey, group);
-	const sortKey = keepSort ? s.sortKey : DEFAULTS.sortKey;
-	const sortAsc = keepSort ? s.sortAsc : DEFAULTS.sortAsc;
-	navigate({ ...s, group, sortKey, sortAsc, page: DEFAULTS.page });
+	navigate({ ...currentState(), group, page: DEFAULTS.page });
 }
 
 /** Pick a sort key; re-selecting the active key flips its direction. */
@@ -342,10 +326,7 @@ export function setSortKey(key: string): void {
 		return;
 	}
 	const sortAsc = s.sortKey === key ? !s.sortAsc : defaultSortAsc(key);
-	// A per-spool ranking can't order groups, so switch to the flat list where
-	// the ranking is actually visible instead of reordering only within groups.
-	const group = isGroupOrderable(key, s.group) ? s.group : 'none';
-	navigate({ ...s, sortKey: key, sortAsc, group, page: DEFAULTS.page });
+	navigate({ ...s, sortKey: key, sortAsc, page: DEFAULTS.page });
 }
 
 /**

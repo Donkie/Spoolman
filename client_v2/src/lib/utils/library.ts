@@ -253,7 +253,12 @@ export const FIXED_SORTS: SortDef[] = [
 	{ key: 'filament.weight', labelKey: m['filament.fields.weight'], section: 'filament', unit: 'g' },
 	{ key: 'filament.price', labelKey: m['filament.fields.price'], section: 'filament' },
 	// Vendor
-	{ key: 'filament.vendor.name', labelKey: m['filament.fields.vendor'], section: 'vendor' }
+	{
+		key: 'filament.vendor.name',
+		labelKey: m['filament.fields.vendor'],
+		section: 'vendor',
+		groupField: 'group.vendor_name'
+	}
 ];
 
 const FIXED_SORT_KEYS = new Set(FIXED_SORTS.map((s) => s.key));
@@ -400,19 +405,6 @@ export function defaultSortAsc(sortKey: string): boolean {
 }
 
 /**
- * Whether a sort key produces a coherent GROUP ordering under `group`. The
- * backend can order groups only three ways — by title, total remaining weight,
- * or last used — so exactly the axis's own name, `remaining_weight` and
- * `last_used` keep a grouped list honest. Every other sort is a per-spool
- * ranking that only means something in the flat list, so selecting one flattens
- * the view (see params.setSortKey). `group === 'none'` is always orderable.
- */
-export function isGroupOrderable(sortKey: string, group: string): boolean {
-	if (group === 'none') return true;
-	return sortKey === 'last_used' || sortKey === 'remaining_weight' || sortKey === AXIS_NAME_SORT[group];
-}
-
-/**
  * All available sort options: the fixed fields above plus the spool's custom
  * extra fields (queried from the backend). Every extra-field type is sortable.
  */
@@ -438,14 +430,19 @@ export function resolveSortField(sortKey: string): string {
 }
 
 /**
- * The group-aggregate ordering field for a sort key under `group`, if the
- * backend supports one. The axis's own name resolves to `group.title` (the
+ * The group-endpoint sort field for a sort key under `group`, if the backend can
+ * order groups by it. The axis's own name resolves to `group.title` (the
  * alphabetical group ordering); `last_used` / `remaining_weight` carry their
- * aggregate in FIXED_SORTS. Anything else returns undefined — callers fall back
- * to `group.title`, though the grouped view only ever holds orderable sorts
- * (see isGroupOrderable).
+ * aggregate in FIXED_SORTS; any filament or manufacturer column (including
+ * their extra fields) is accepted by the group endpoint directly. Spool-only
+ * sorts (price, lot number, a spool extra field, …) return undefined, so callers
+ * fall back to `group.title` for the group order while the spools inside each
+ * group still follow `sortKey`.
  */
 export function resolveGroupSortField(sortKey: string, group: string): string | undefined {
 	if (sortKey === AXIS_NAME_SORT[group]) return 'group.title';
-	return FIXED_SORTS.find((s) => s.key === sortKey)?.groupField;
+	const aggregate = FIXED_SORTS.find((s) => s.key === sortKey)?.groupField;
+	if (aggregate) return aggregate;
+	if (sortKey.startsWith('filament.')) return sortKey;
+	return undefined;
 }

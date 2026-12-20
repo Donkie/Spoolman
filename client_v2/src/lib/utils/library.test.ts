@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupUnusedByFilament, rowIdentity, usageLabel } from './library';
+import { groupUnusedByFilament, resolveGroupSortField, rowIdentity, usageLabel } from './library';
 import type { SpoolVM } from './library';
 import { mapSpool } from '$lib/api/map';
 
@@ -129,5 +129,27 @@ describe('rowIdentity', () => {
 
 	it('omits the separator when the existing secondary text is empty', () => {
 		expect(rowIdentity({ ...vm('LOT'), rightLabel: '' }, 'filament', true).sub).toBe('Lot Nr LOT');
+	});
+});
+
+describe('resolveGroupSortField', () => {
+	it('maps the grouping axis own name and the group aggregates', () => {
+		expect(resolveGroupSortField('filament.name', 'filament')).toBe('group.title');
+		expect(resolveGroupSortField('filament.vendor.name', 'vendor')).toBe('group.title');
+		expect(resolveGroupSortField('location', 'location')).toBe('group.title');
+		expect(resolveGroupSortField('last_used', 'filament')).toBe('group.last_used');
+		expect(resolveGroupSortField('remaining_weight', 'filament')).toBe('group.total_remaining');
+	});
+
+	it('passes filament and manufacturer columns through to the group endpoint', () => {
+		expect(resolveGroupSortField('filament.material', 'filament')).toBe('filament.material');
+		expect(resolveGroupSortField('filament.vendor.name', 'filament')).toBe('group.vendor_name');
+		expect(resolveGroupSortField('filament.extra.shelf', 'filament')).toBe('filament.extra.shelf');
+	});
+
+	it('leaves spool-only sorts unmapped', () => {
+		expect(resolveGroupSortField('price', 'filament')).toBeUndefined();
+		expect(resolveGroupSortField('location', 'filament')).toBeUndefined();
+		expect(resolveGroupSortField('extra.dryer', 'filament')).toBeUndefined();
 	});
 });

@@ -50,12 +50,14 @@ function wantsEmptyGroups(state: LibraryState): boolean {
 /** Page-of-groups query (grouped mode). */
 export function buildGroupQuery(state: LibraryState, signal?: AbortSignal): GroupQuery {
 	const field = state.group as GroupField;
-	const groupField = resolveGroupSortField(state.sortKey, state.group) ?? 'group.title';
-	const dir = state.sortAsc ? 'asc' : 'desc';
+	const groupField = resolveGroupSortField(state.sortKey, state.group);
+	// A spool-only sort leaves the groups alphabetical (ascending) and only orders
+	// the spools inside them; mapped group sorts follow the selected direction.
+	const dir = groupField === undefined || state.sortAsc ? 'asc' : 'desc';
 	return {
 		field,
 		filters: currentFilters(state),
-		sort: [{ field: groupField, dir }],
+		sort: [{ field: groupField ?? 'group.title', dir }],
 		allowArchived: state.showArchived,
 		includeEmpty: wantsEmptyGroups(state),
 		limit: state.pageSize,
