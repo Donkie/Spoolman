@@ -511,6 +511,21 @@ def is_docker() -> bool:
     return Path("/.dockerenv").exists()
 
 
+def is_database_in_data_dir() -> bool:
+    """Check if the database file lives in the data directory.
+
+    That is the case for the default SQLite database. With an external database
+    (Postgres, MySQL, CockroachDB) the data directory only holds logs and a cache
+    (automatic backups are SQLite-only), so not mounting it does not put the
+    database at risk.
+
+    Returns:
+        bool: Whether the database is stored in the data directory.
+
+    """
+    return get_database_type() in {None, DatabaseType.SQLITE}
+
+
 def is_data_dir_mounted() -> bool:
     """Check if the data directory is mounted as a shfs."""
     # "mount" will give us a list of all mounted filesystems
