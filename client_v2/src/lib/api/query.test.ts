@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { allPages, buildCatalogQuery, buildGroupQuery, buildVendorTotalsQuery } from './query';
+import {
+	allPages,
+	buildCatalogQuery,
+	buildGroupQuery,
+	buildScopedSpoolQuery,
+	buildVendorTotalsQuery
+} from './query';
 import type { LibraryState } from '$lib/library/params';
 
 // A filament with no spools is the one you need to re-order, and grouping by
@@ -87,6 +93,32 @@ describe('buildGroupQuery — includeEmpty', () => {
 		// A filament whose every spool is archived has none to print with, so it
 		// belongs in the list for the same reason a filament with no spools does.
 		expect(buildGroupQuery(state({ showArchived: false })).includeEmpty).toBe(true);
+	});
+});
+
+describe('buildScopedSpoolQuery — sort', () => {
+	it('sorts spools by price per kilogram', () => {
+		const group = {
+			field: 'filament' as const,
+			key: '4',
+			title: 'PLA',
+			subtitle: '',
+			badge: '',
+			colors: [],
+			spoolCount: 1,
+			inUseCount: 0,
+			unusedCount: 0,
+			totalRemaining: 100,
+			hasStock: true,
+			lastUsedLabel: '',
+			lastUsedSort: 0
+		};
+		expect(
+			buildScopedSpoolQuery(state({ sortKey: 'price_per_kg', sortAsc: false }), group, 20, 0).sort
+		).toEqual([
+			{ field: 'price_per_kg', dir: 'desc' },
+			{ field: 'id', dir: 'asc' }
+		]);
 	});
 });
 

@@ -230,6 +230,7 @@ export const FIXED_SORTS: SortDef[] = [
 	},
 	{ key: 'used_weight', labelKey: m['spool.fields.usedWeight'], section: 'spool', unit: 'g' },
 	{ key: 'price', labelKey: m['spool.fields.price'], section: 'spool' },
+	{ key: 'price_per_kg', labelKey: m['spool.fields.pricePerKg'], section: 'spool' },
 	{ key: 'location', labelKey: m['spool.fields.location'], section: 'spool' },
 	{ key: 'lot_nr', labelKey: m['spool.fields.lotNr'], section: 'spool' },
 	// Filament
