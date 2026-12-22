@@ -89,6 +89,27 @@ it('round-trips the lot number preference through storage', () => {
 	expect(parseStoredView(stored)?.showLotNumbers).toBe(false);
 });
 
+it('round-trips the unlimited page size through storage', () => {
+	let stored: string | null = null;
+	vi.stubGlobal('localStorage', {
+		getItem: () => stored,
+		setItem: (_key: string, value: string) => {
+			stored = value;
+		}
+	});
+	const view = {
+		group: 'filament',
+		sortKey: 'name',
+		sortAsc: true,
+		showEmpty: false,
+		showLotNumbers: false,
+		pageSize: 0
+	};
+	rememberView(view);
+	expect(stored).not.toBeNull();
+	expect(parseStoredView(stored)).toEqual(view);
+});
+
 it('defaults lot numbers off for an old stored view with empty enabled', () => {
 	expect(parseStoredView('{"group":"filament","sort":"name","asc":true,"empty":true}')?.showLotNumbers).toBe(
 		false
@@ -100,6 +121,8 @@ it('round-trips the page size and defaults it for old or invalid entries', () =>
 	expect(parseStoredView(`${old},"size":100}`)?.pageSize).toBe(100);
 	expect(parseStoredView(`${old}}`)?.pageSize).toBe(20);
 	expect(parseStoredView(`${old},"size":"100"}`)?.pageSize).toBe(20);
-	expect(parseStoredView(`${old},"size":0}`)?.pageSize).toBe(20);
+	expect(parseStoredView(`${old},"size":-1}`)?.pageSize).toBe(20);
 	expect(parseStoredView(`${old},"size":2.5}`)?.pageSize).toBe(20);
+	// Zero is the unlimited page size used by the list's infinite scrolling.
+	expect(parseStoredView(`${old},"size":0}`)?.pageSize).toBe(0);
 });

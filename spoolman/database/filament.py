@@ -19,6 +19,7 @@ from spoolman.database.utils import (
     add_where_clause_int_opt,
     add_where_clause_str,
     add_where_clause_str_opt,
+    case_insensitive_sort_expr,
     order_by_clauses,
     parse_nested_field,
 )
@@ -171,7 +172,7 @@ async def find(
             if fieldstr.startswith("extra."):
                 continue
 
-            field = parse_nested_field(models.Filament, fieldstr)
+            field = case_insensitive_sort_expr(parse_nested_field(models.Filament, fieldstr))
             stmt = stmt.order_by(*order_by_clauses([field], order))
 
     if limit is not None:

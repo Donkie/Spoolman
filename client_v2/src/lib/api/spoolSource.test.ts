@@ -189,6 +189,28 @@ describe('listFilamentPage', () => {
 	});
 });
 
+describe('listGroups', () => {
+	it('sends page_by when set and omits it otherwise', async () => {
+		const fetch = vi.fn(async (url: string) => {
+			expect(url).toContain('/spool/group?');
+			return Response.json([], { headers: { 'X-Total-Count': '0', 'X-Total-Spools': '0' } });
+		});
+		vi.stubGlobal('fetch', fetch);
+		const base = {
+			field: 'filament' as const,
+			filters: {},
+			sort: [{ field: 'group.title', dir: 'asc' as const }],
+			limit: 20,
+			offset: 0,
+			lowThreshold: 20
+		};
+		await spoolSource.listGroups({ ...base, pageBy: 'spools' });
+		expect(new URL(fetch.mock.calls[0][0]).searchParams.get('page_by')).toBe('spools');
+		await spoolSource.listGroups(base);
+		expect(new URL(fetch.mock.calls[1][0]).searchParams.has('page_by')).toBe(false);
+	});
+});
+
 describe('vendorNames', () => {
 	it('lists a name shared by two vendors once', async () => {
 		vi.stubGlobal(

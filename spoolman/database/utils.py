@@ -8,6 +8,7 @@ from typing import Any, TypeVar
 import sqlalchemy
 from sqlalchemy import Select
 from sqlalchemy.orm import attributes
+from sqlalchemy.sql.elements import ColumnElement
 
 from spoolman.database import models
 
@@ -135,6 +136,17 @@ def parse_nested_field(base_obj: type[models.Base], field: str) -> attributes.In
         raise ValueError(f"Field '{fields[0]}' does not have any nested fields")
 
     return getattr(base_obj, fields[0])
+
+
+def case_insensitive_sort_expr(
+    expr: ColumnElement[Any],
+    *,
+    force_text: bool = False,
+) -> ColumnElement[Any]:
+    """Lowercase text expressions so every database collation sorts names consistently."""
+    if force_text or isinstance(expr.type, sqlalchemy.String):
+        return sqlalchemy.func.lower(expr)
+    return expr
 
 
 def split_filter_terms(value: str) -> list[str]:

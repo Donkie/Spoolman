@@ -39,6 +39,7 @@ from spoolman.database.utils import (
     add_where_clause_int_opt,
     add_where_clause_str,
     add_where_clause_str_opt,
+    case_insensitive_sort_expr,
     order_by_clauses,
     parse_nested_field,
 )
@@ -238,12 +239,14 @@ async def find(  # noqa: C901
                     / (models.Filament.diameter * models.Filament.diameter),
                 )
             elif fieldstr == "filament.combined_name":
-                sorts.append(models.Vendor.name)
-                sorts.append(models.Filament.name)
+                sorts.append(case_insensitive_sort_expr(models.Vendor.name))
+                sorts.append(case_insensitive_sort_expr(models.Filament.name))
+            elif fieldstr == "filament.vendor.name":
+                sorts.append(case_insensitive_sort_expr(models.Vendor.name))
             elif fieldstr == "price":
                 sorts.append(coalesce(models.Spool.price, models.Filament.price))
             else:
-                sorts.append(parse_nested_field(models.Spool, fieldstr))
+                sorts.append(case_insensitive_sort_expr(parse_nested_field(models.Spool, fieldstr)))
 
             stmt = stmt.order_by(*order_by_clauses(sorts, order))
 
@@ -474,6 +477,9 @@ class SpoolGroupResult:
     # Only with `preview` (see find_groups): a few of the group's members, for the list to draw.
     spools: list[SpoolGroupPreviewSpool] | None = None
     filaments: list[SpoolGroupPreviewFilament] | None = None
+    # Only for page_by=spools: the slice of this group's spools that belongs to the returned page.
+    page_spool_offset: int | None = None
+    page_spool_count: int | None = None
 
 
 def _axis_columns(group_by: str) -> tuple[ColumnElement, ...]:
@@ -489,6 +495,9 @@ class SpoolGroupsPage:
 
     groups: list[SpoolGroupResult]
     total_count: int
+    # Total units paginated over: matching groups for page_by=groups, or total page units
+    # (spools plus one per empty group) for page_by=spools.
+    total_page_units: int
     # Sums of the per-group aggregates across every matching group, not just this page, so a list
     # can show "N spools, X g" for the whole result without fetching it.
     total_spools: int
@@ -625,31 +634,60 @@ def _entities_with_their_spools_stmt(
     )
 
 
-def _order_groups(
-    stmt: sqlalchemy.Select,
+@dataclass(frozen=True)
+class _OrderTerm:
+    """One term of the total group order, reusable on a wrapped grouped query."""
+
+    expr: ColumnElement
+    order: SortOrder
+    # The group-key tiebreak has always been a bare ASC; keep that exact ordering in both modes.
+    nulls_last: bool = True
+
+
+def _group_order_terms(
     order_exprs: dict[str, list[ColumnElement]],
     sort_by: dict[str, SortOrder] | None,
     *,
     default_expr: ColumnElement,
     group_col: ColumnElement,
-) -> sqlalchemy.Select:
-    """Order the groups by the requested fields, defaulting to the title, with a total-order tiebreak."""
+    text_group_col: bool,
+) -> list[_OrderTerm]:
+    """Build the total order of groups, defaulting to the title, with the group key as tiebreak."""
+    terms: list[_OrderTerm] = []
     applied_sort = False
     if sort_by:
         for fieldstr, order in sort_by.items():
             exprs = order_exprs.get(fieldstr)
             if exprs is None:
                 continue
-            stmt = stmt.order_by(*order_by_clauses(exprs, order))
+            terms.extend(_OrderTerm(expr, order) for expr in exprs)
             applied_sort = True
     if not applied_sort:
-        stmt = stmt.order_by(*order_by_clauses([default_expr], SortOrder.ASC))
+        terms.append(_OrderTerm(default_expr, SortOrder.ASC))
     # Break ties on the grouped column itself, so paging partitions the groups instead of
     # dropping or repeating one. Every ordering above can tie -- two filaments share a name, two
     # groups hold the same number of spools, and every empty group ties on all four aggregates --
     # and without a total order the database may answer "the first 20" and "the next 20" from two
     # different arrangements of the same rows.
-    return stmt.order_by(group_col.asc())
+    normalized_group_col = case_insensitive_sort_expr(group_col, force_text=text_group_col)
+    terms.append(_OrderTerm(normalized_group_col, SortOrder.ASC, nulls_last=False))
+    if normalized_group_col is not group_col:
+        terms.append(_OrderTerm(group_col, SortOrder.ASC, nulls_last=False))
+    return terms
+
+
+def _group_order_clauses(
+    terms: Sequence[_OrderTerm],
+    exprs: Sequence[ColumnElement],
+) -> list[Any]:
+    """Build ORDER BY clauses for the given expressions, paired with their order terms."""
+    clauses: list[Any] = []
+    for term, expr in zip(terms, exprs, strict=True):
+        if term.nulls_last:
+            clauses.extend(order_by_clauses([expr], term.order))
+        else:
+            clauses.append(expr.asc() if term.order == SortOrder.ASC else expr.desc())
+    return clauses
 
 
 _EXTRA_SORT_PREFIXES = (
@@ -682,7 +720,7 @@ async def _entity_sort_exprs(
             if not key.startswith("filament."):
                 continue
             try:
-                exprs[key] = [func.min(parse_nested_field(models.Spool, key))]
+                exprs[key] = [case_insensitive_sort_expr(func.min(parse_nested_field(models.Spool, key)))]
             except ValueError:
                 continue
             continue
@@ -699,10 +737,69 @@ async def _entity_sort_exprs(
     return stmt, exprs
 
 
+async def _find_spool_paged_rows(
+    *,
+    db: AsyncSession,
+    stmt: sqlalchemy.Select,
+    order_terms: Sequence[_OrderTerm],
+    offset: int,
+    limit: int | None,
+) -> list[Any]:
+    """Fetch the groups intersecting a page of the globally ordered spool stream.
+
+    Every order expression is labeled in the grouped query, then a window function sums each
+    group's effective page units (its spools, or one for an empty group) using that exact total
+    order. The outer query keeps only groups whose unit interval intersects the requested page.
+    """
+    if limit is not None and limit <= 0:
+        return []
+    order_labels = [f"group_order_{index}" for index in range(len(order_terms))]
+    grouped_ordered = stmt.add_columns(
+        *(term.expr.label(label) for term, label in zip(order_terms, order_labels, strict=True)),
+    ).subquery()
+    window_order = _group_order_clauses(order_terms, [grouped_ordered.c[label] for label in order_labels])
+    group_units = case(
+        (grouped_ordered.c.spool_count == 0, 1),
+        else_=grouped_ordered.c.spool_count,
+    )
+    positioned = sqlalchemy.select(
+        *grouped_ordered.c,
+        group_units.label("effective_units"),
+        func.sum(group_units).over(order_by=window_order, rows=(None, 0)).label("cumulative_units"),
+    ).subquery()
+    conditions = [positioned.c.cumulative_units > offset]
+    if limit is not None:
+        conditions.append(positioned.c.cumulative_units - positioned.c.effective_units < offset + limit)
+    page_stmt = (
+        sqlalchemy.select(*positioned.c)
+        .where(*conditions)
+        .order_by(*_group_order_clauses(order_terms, [positioned.c[label] for label in order_labels]))
+    )
+    return (await db.execute(page_stmt)).all()
+
+
+def _page_spool_slice(
+    *,
+    spool_count: int,
+    cumulative_end: int,
+    effective_units: int,
+    offset: int,
+    limit: int | None,
+) -> tuple[int, int]:
+    """Compute a group's (page_spool_offset, page_spool_count) from its cumulative positions."""
+    if spool_count == 0:
+        return 0, 0
+    cumulative_start = cumulative_end - effective_units
+    slice_start = max(offset, cumulative_start)
+    slice_end = cumulative_end if limit is None else min(offset + limit, cumulative_end)
+    return slice_start - cumulative_start, max(slice_end - slice_start, 0)
+
+
 async def find_groups(
     *,
     db: AsyncSession,
     group_by: str,
+    page_by: str = "groups",
     filament_name: str | None = None,
     filament_id: int | Sequence[int] | None = None,
     filament_material: str | None = None,
@@ -726,8 +823,13 @@ async def find_groups(
 ) -> SpoolGroupsPage:
     """Group matching spools by one axis and return per-group aggregates.
 
-    Aggregation, group ordering and pagination happen in the database. Pagination is over
-    groups, so a group is never split across pages and its aggregates are always complete.
+    Aggregation, group ordering and pagination happen in the database. With `page_by="groups"`
+    (the default), pagination is over groups, so a group is never split across pages and its
+    aggregates are always complete. With `page_by="spools"`, limit/offset count page units in the
+    globally ordered spool stream: a group may be split across page boundaries and appears on
+    every page it intersects, carrying `page_spool_offset` and `page_spool_count` for its slice
+    while its aggregates stay complete. Empty groups count as one page unit so they remain
+    reachable.
 
     `include_empty` adds the filaments that match but hold no matching spools, as groups of zero
     (#1092). Grouping normally reads its groups off the spools, so a filament nobody owns a spool
@@ -748,6 +850,8 @@ async def find_groups(
 
     Returns the requested page of groups plus the totals over all matching groups.
     """
+    if page_by not in ("groups", "spools"):
+        raise ValueError(f"Invalid page_by value '{page_by}'. Must be 'groups' or 'spools'.")
     aggregates = _group_aggregates()
     spool_count, in_use_count, total_remaining, last_used_agg = aggregates
     columns = (*aggregates, *_axis_columns(group_by))
@@ -822,18 +926,21 @@ async def find_groups(
     )
     stmt = stmt.group_by(group_col)
 
-    # Total number of matching groups (before pagination), and the sums of two aggregates over
-    # them, all from the one query over the grouped subquery. SUM of no rows is NULL, folded to zero
-    # in Python rather than with COALESCE: CockroachDB sums an INT column to DECIMAL and rejects
-    # an int or float literal as the COALESCE fallback. The sums come back as DECIMAL on
-    # PostgreSQL and CockroachDB, hence the conversions below.
+    # Total number of matching groups (before pagination), the sums of two aggregates over them,
+    # and the total page units (spools, with each empty group counting as one unit), all from the
+    # one query over the grouped subquery. SUM of no rows is NULL, folded to zero in Python rather
+    # than with COALESCE: CockroachDB sums an INT column to DECIMAL and rejects an int or float
+    # literal as the COALESCE fallback. The sums come back as DECIMAL on PostgreSQL and
+    # CockroachDB, hence the conversions below.
     grouped = stmt.order_by(None).subquery()
+    effective_units = case((grouped.c.spool_count == 0, 1), else_=grouped.c.spool_count)
     count_stmt = sqlalchemy.select(
         func.count(),
         func.sum(grouped.c.spool_count),
         func.sum(grouped.c.total_remaining_weight),
+        func.sum(effective_units),
     ).select_from(grouped)
-    total_count, total_spools, total_remaining_sum = (await db.execute(count_stmt)).one()
+    total_count, total_spools, total_remaining_sum, total_page_units_sum = (await db.execute(count_stmt)).one()
 
     # Group ordering. Every option is an aggregate (or the grouped column), so no non-grouped
     # bare column is referenced — portable across SQLite, PostgreSQL, MySQL and CockroachDB.
@@ -850,18 +957,36 @@ async def find_groups(
         "group.in_use_count": [in_use_count],
         "group.total_remaining": [total_remaining],
         "group.last_used": [last_used_agg],
-        "group.title": [func.min(title_col)],
-        "group.vendor_name": [func.min(models.Vendor.name), func.min(models.Vendor.id)],
+        "group.title": [case_insensitive_sort_expr(func.min(title_col), force_text=True)],
+        "group.vendor_name": [
+            case_insensitive_sort_expr(func.min(models.Vendor.name)),
+            func.min(models.Vendor.id),
+        ],
         "group.filament_count": [func.count(sqlalchemy.distinct(models.Filament.id))],
     }
     stmt, entity_exprs = await _entity_sort_exprs(db, stmt, sort_by)
     order_exprs.update(entity_exprs)
-    stmt = _order_groups(stmt, order_exprs, sort_by, default_expr=func.min(title_col), group_col=group_col)
+    order_terms = _group_order_terms(
+        order_exprs,
+        sort_by,
+        default_expr=case_insensitive_sort_expr(func.min(title_col), force_text=True),
+        group_col=group_col,
+        text_group_col=group_by not in ("filament", "vendor"),
+    )
 
-    if limit is not None:
-        stmt = stmt.offset(offset).limit(limit)
-
-    rows = (await db.execute(stmt)).all()
+    if page_by == "spools":
+        rows = await _find_spool_paged_rows(
+            db=db,
+            stmt=stmt,
+            order_terms=order_terms,
+            offset=offset,
+            limit=limit,
+        )
+    else:
+        stmt = stmt.order_by(*_group_order_clauses(order_terms, [term.expr for term in order_terms]))
+        if limit is not None:
+            stmt = stmt.offset(offset).limit(limit)
+        rows = (await db.execute(stmt)).all()
 
     # Hydrate the grouped entity for the header (filament/vendor). The value-keyed axes —
     # material, location, extra fields — are their own header and need nothing.
@@ -879,19 +1004,34 @@ async def find_groups(
         vstmt = sqlalchemy.select(models.Vendor).where(models.Vendor.id.in_(keys))
         vendor_map = {v.id: v for v in (await db.execute(vstmt)).unique().scalars().all()}
 
-    results = [
-        SpoolGroupResult(
-            key=row.group_key,
-            spool_count=int(row.spool_count or 0),
-            in_use_count=int(row.in_use_count or 0),
-            total_remaining_weight=float(row.total_remaining_weight or 0),
-            last_used=row.last_used,
-            filament=filament_map.get(row.group_key) if group_by == "filament" else None,
-            vendor=vendor_map.get(row.group_key) if group_by == "vendor" else None,
-            filament_count=int(row.filament_count or 0) if group_by == "vendor" else None,
+    results: list[SpoolGroupResult] = []
+    for row in rows:
+        group_spool_count = int(row.spool_count or 0)
+        page_spool_offset, page_spool_count = (
+            _page_spool_slice(
+                spool_count=group_spool_count,
+                cumulative_end=int(row.cumulative_units),
+                effective_units=int(row.effective_units),
+                offset=offset,
+                limit=limit,
+            )
+            if page_by == "spools"
+            else (None, None)
         )
-        for row in rows
-    ]
+        results.append(
+            SpoolGroupResult(
+                key=row.group_key,
+                spool_count=group_spool_count,
+                in_use_count=int(row.in_use_count or 0),
+                total_remaining_weight=float(row.total_remaining_weight or 0),
+                last_used=row.last_used,
+                filament=filament_map.get(row.group_key) if group_by == "filament" else None,
+                vendor=vendor_map.get(row.group_key) if group_by == "vendor" else None,
+                filament_count=int(row.filament_count or 0) if group_by == "vendor" else None,
+                page_spool_offset=page_spool_offset,
+                page_spool_count=page_spool_count,
+            ),
+        )
     if preview:
         await _attach_previews(
             db=db,
@@ -906,6 +1046,7 @@ async def find_groups(
     return SpoolGroupsPage(
         groups=results,
         total_count=total_count,
+        total_page_units=int(total_page_units_sum or 0) if page_by == "spools" else int(total_count),
         total_spools=int(total_spools or 0),
         total_remaining_weight=float(total_remaining_sum or 0),
     )

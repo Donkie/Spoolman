@@ -526,6 +526,8 @@ def extra_field_sort_expr(value: ColumnElement, field_type: ExtraFieldType) -> C
         cast_type = sqlalchemy.Integer if field_type == ExtraFieldType.integer_range else sqlalchemy.Float
         # Use dialect-specific JSON first-element extraction, then cast to numeric.
         return sqlalchemy.cast(_JsonArrayFirstElement(value), cast_type)
+    if field_type in (ExtraFieldType.text, ExtraFieldType.choice):
+        return sqlalchemy.func.lower(value)
     return value
 
 
