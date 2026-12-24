@@ -174,7 +174,7 @@
 					/>
 					<NumberInput
 						dense
-						width="84px"
+						width="100px"
 						unit="%"
 						min={0}
 						max={100}
