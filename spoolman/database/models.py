@@ -147,6 +147,22 @@ class SpoolField(Base):
     value: Mapped[str] = mapped_column(Text())
 
 
+class LocationField(Base):
+    """An extra field value of a location.
+
+    A location is a string on a spool (`Spool.location`), not a table, so there is no row to
+    point a foreign key at: the value is keyed by the location's name, like `Tag.target_value`.
+    Renaming a location moves its values along.
+    """
+
+    __tablename__ = "location_field"
+
+    # Sized to match Spool.location, which is what it holds.
+    location: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+    key: Mapped[str] = mapped_column(String(64), primary_key=True, index=True)
+    value: Mapped[str] = mapped_column(Text())
+
+
 class Tag(Base):
     """A physical NFC/RFID tag, and the thing tapping it should bring up.
 
