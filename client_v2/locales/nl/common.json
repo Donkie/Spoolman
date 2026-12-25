@@ -112,7 +112,7 @@
     "dashboard.addFieldHint": "Voeg een tekst- of keuzeveld toe aan de spoelen in Instellingen om er ook op te groeperen",
     "dashboard.dashboard": "Dashboard",
     "dashboard.deleteGroup": "Verwijder groep",
-    "dashboard.dragHint": "Sleep een spoel naar een andere kaart om het {{field}} te wijzigen, of binnen een kaart om opnieuw te bestellen",
+    "dashboard.dragHint": "Sleep een spoel naar een andere kaart om het {{field}} te wijzigen, of binnen een kaart om de volgorde aan te passen",
     "dashboard.dropHere": "laat spoelen hier los",
     "dashboard.emptyHelp": "Deze pagina groepeert je spoelen op een veld naar keuze, voeg wat spoelen toe om aan de slag te gaan!",
     "dashboard.errorEmptyName": "Naam mag niet leeg zijn",
