@@ -9,6 +9,24 @@ from spoolman import env
 
 
 @pytest.mark.parametrize(
+    ("value", "expected"),
+    [(None, True), ("true", True), ("1", True), ("false", False), ("0", False)],
+)
+def test_file_logging(monkeypatch: pytest.MonkeyPatch, value: str | None, *, expected: bool):
+    if value is None:
+        monkeypatch.delenv("SPOOLMAN_FILE_LOGGING", raising=False)
+    else:
+        monkeypatch.setenv("SPOOLMAN_FILE_LOGGING", value)
+    assert env.is_file_logging_enabled() is expected
+
+
+def test_invalid_file_logging(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SPOOLMAN_FILE_LOGGING", "invalid")
+    with pytest.raises(ValueError, match="SPOOLMAN_FILE_LOGGING"):
+        env.is_file_logging_enabled()
+
+
+@pytest.mark.parametrize(
     ("raw", "expected"),
     [
         ("https://spoolman.local", "https://spoolman.local"),
