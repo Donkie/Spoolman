@@ -147,6 +147,17 @@ function contextualIdentity(vm: SpoolVM, ctx: RowContext): RowIdentity {
 }
 
 /**
+ * Title for the collapsed "N unused" summary row (UnusedRow). The pile should be
+ * named the way the spool rows it expands to are named, so reuse the contextual
+ * title: under the manufacturer group the header already shows the manufacturer,
+ * everywhere else the title leads with it (#1318). The filament group renders the
+ * pile as a divider instead, so its (empty) title is never shown.
+ */
+export function unusedRowTitle(vm: SpoolVM, ctx: RowContext): string {
+	return contextualIdentity(vm, ctx).title;
+}
+
+/**
  * Distinguish spools of one and the same filament. They're identical except for
  * how they've been used and which lot they came from — #id, fill, weight and
  * location already sit in their own columns — so there's nothing to make a bold
