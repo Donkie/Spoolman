@@ -37,8 +37,8 @@
 <style>
 	.toaster {
 		position: fixed;
-		right: 18px;
-		bottom: 46px;
+		right: calc(18px + env(safe-area-inset-right));
+		bottom: calc(46px + env(safe-area-inset-bottom));
 		z-index: 3500;
 		display: flex;
 		flex-direction: column;

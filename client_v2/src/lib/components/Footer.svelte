@@ -49,7 +49,8 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
-		padding: 6px 18px;
+		padding: 6px calc(18px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
+			calc(18px + env(safe-area-inset-left));
 		background: var(--surface);
 		border-top: 1px solid var(--border);
 		font-size: 11.5px;
@@ -95,7 +96,8 @@
 
 	@media (max-width: 560px) {
 		.footer {
-			padding: 6px 12px;
+			padding: 6px calc(12px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom))
+				calc(12px + env(safe-area-inset-left));
 		}
 		.sponsor {
 			font-size: 0;

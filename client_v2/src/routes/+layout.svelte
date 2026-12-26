@@ -186,5 +186,7 @@
 		display: flex;
 		flex: 1;
 		min-height: 0;
+		padding-left: env(safe-area-inset-left);
+		padding-right: env(safe-area-inset-right);
 	}
 </style>

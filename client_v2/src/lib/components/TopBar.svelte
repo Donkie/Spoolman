@@ -86,6 +86,7 @@
 		flex: none;
 		background: var(--surface);
 		border-bottom: 1px solid var(--border);
+		padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
 	}
 	.row {
 		display: flex;
