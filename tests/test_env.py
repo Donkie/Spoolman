@@ -69,3 +69,22 @@ def test_can_write_to_data_dir_read_only(monkeypatch: pytest.MonkeyPatch, tmp_pa
         assert env.can_write_to_data_dir() is False
     finally:
         tmp_path.chmod(0o700)
+
+
+@pytest.mark.parametrize(
+    ("db_type", "expected"),
+    [
+        (None, True),
+        ("sqlite", True),
+        ("postgres", False),
+        ("mysql", False),
+        ("cockroachdb", False),
+    ],
+)
+def test_is_database_in_data_dir(monkeypatch: pytest.MonkeyPatch, db_type: str | None, *, expected: bool):
+    """Only the SQLite database is stored in the data directory; external databases are not."""
+    if db_type is None:
+        monkeypatch.delenv("SPOOLMAN_DB_TYPE", raising=False)
+    else:
+        monkeypatch.setenv("SPOOLMAN_DB_TYPE", db_type)
+    assert env.is_database_in_data_dir() is expected
