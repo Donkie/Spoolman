@@ -90,6 +90,38 @@ describe('buildGroupQuery — includeEmpty', () => {
 	});
 });
 
+describe('buildGroupQuery — sort', () => {
+	const sortOf = (sortKey: string, group: LibraryState['group'] = 'filament', sortAsc = true) =>
+		buildGroupQuery(state({ group, sortKey, sortAsc })).sort;
+
+	it('maps aggregate and axis-name sorts', () => {
+		expect(sortOf('remaining_weight', 'filament', false)).toEqual([
+			{ field: 'group.total_remaining', dir: 'desc' }
+		]);
+		expect(sortOf('last_used', 'filament', false)).toEqual([{ field: 'group.last_used', dir: 'desc' }]);
+		expect(sortOf('filament.name', 'filament', false)).toEqual([{ field: 'group.title', dir: 'desc' }]);
+		expect(sortOf('location', 'location', true)).toEqual([{ field: 'group.title', dir: 'asc' }]);
+	});
+
+	it('orders groups by filament and manufacturer columns', () => {
+		// The group endpoint accepts filament.* and filament.vendor.* fields directly,
+		// so selecting those sorts while grouped reorders the groups instead of
+		// flattening the view (#1367).
+		expect(sortOf('filament.material')).toEqual([{ field: 'filament.material', dir: 'asc' }]);
+		expect(sortOf('filament.settings_extruder_temp')).toEqual([
+			{ field: 'filament.settings_extruder_temp', dir: 'asc' }
+		]);
+		expect(sortOf('filament.vendor.name')).toEqual([{ field: 'group.vendor_name', dir: 'asc' }]);
+	});
+
+	it('falls back to ascending title for spool-only sorts', () => {
+		// Those still sort the spools within each group (see buildScopedSpoolQuery),
+		// but cannot rank the groups, so the group order stays alphabetical.
+		expect(sortOf('price', 'filament', false)).toEqual([{ field: 'group.title', dir: 'asc' }]);
+		expect(sortOf('extra.dryer', 'filament', false)).toEqual([{ field: 'group.title', dir: 'asc' }]);
+	});
+});
+
 // The catalog sub-views page the group endpoint too, always including the empty
 // groups. The order is what holds the filament list's manufacturer sections
 // together across pages, so it is pinned down here.

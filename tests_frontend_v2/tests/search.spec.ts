@@ -319,16 +319,19 @@ test("changing the sort survives a reload and keeps the list working", async ({ 
 
   await expect(onlyVisible(page.getByRole("button", { name: /^Sort:\s*Material/ }))).toBeVisible();
 
-  // The backend can only order *groups* three ways, so a sort it can't apply to a
-  // grouped list flattens the view rather than showing a silently wrong order.
-  await expect(onlyVisible(page.getByRole("button", { name: /^Group:\s*None/ }))).toBeVisible();
+  // The group endpoint can order groups by filament columns, so choosing a
+  // filament sort while grouped keeps the grouping intact (#1367) and maps to
+  // filament.material instead of silently turning the list flat.
+  await expect(onlyVisible(page.getByRole("button", { name: /^Group:\s*Filament/ }))).toBeVisible();
+  await expect(page).toHaveURL(/[?&]sort=filament\.material/);
 
   // A sort key the backend rejects would 400 and drop the list into its error
   // state, so re-asserting the rows is what proves the query was valid.
   await expect(page.getByText("Couldn't reach the Spoolman API. Is the backend running?")).toHaveCount(0);
-  await expect(page.getByRole("link").filter({ hasText: first.filamentName })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: `Open ${first.filamentName}` })).toHaveCount(1);
 
   await page.reload();
   await expect(onlyVisible(page.getByRole("button", { name: /^Sort:\s*Material/ }))).toBeVisible();
-  await expect(page.getByRole("link").filter({ hasText: first.filamentName })).toHaveCount(1);
+  await expect(onlyVisible(page.getByRole("button", { name: /^Group:\s*Filament/ }))).toBeVisible();
+  await expect(page.getByRole("link", { name: `Open ${first.filamentName}` })).toHaveCount(1);
 });

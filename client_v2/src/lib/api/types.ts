@@ -91,7 +91,7 @@ export interface SpoolQuery {
 export interface GroupQuery {
 	field: GroupField;
 	filters: Record<string, string[]>;
-	/** Group-level ordering (by aggregate: group.total_remaining, group.last_used, group.title). */
+	/** Group-level ordering: group aggregates/title, filament/manufacturer columns, or extra fields. */
 	sort: SortField[];
 	/** Include archived spools in the group aggregates (default: excluded). */
 	allowArchived?: boolean;

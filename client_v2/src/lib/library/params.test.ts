@@ -116,19 +116,28 @@ describe('parseLibraryState', () => {
 		]);
 	});
 
-	it('keeps the grouped-view invariant over a remembered per-spool sort', async () => {
-		// A stale entry can't be allowed to produce a grouped list ordered by
-		// something that can't order groups, so the href it yields has to parse
-		// back to a coherent view.
+	it('keeps the grouping over a remembered per-spool sort', async () => {
+		// A spool-only sort (price) has no group-level ordering, but it still sorts
+		// the spools inside each group; grouping must not silently turn flat (#1367).
 		const href = await hrefFor('{"group":"location","sort":"price","asc":true}', '');
 		expect(href).toBe('/?group=location&sort=price&dir=asc');
 
 		vi.resetModules();
 		const { parseLibraryState } = await import('./params');
 		expect(parseLibraryState(new URL(`http://host${href}`).searchParams)).toMatchObject({
-			group: 'none',
-			sortKey: 'price'
+			group: 'location',
+			sortKey: 'price',
+			sortAsc: true
 		});
+	});
+
+	it('keeps the grouping when a URL pairs it with a filament sort', async () => {
+		vi.resetModules();
+		stub(null);
+		const { parseLibraryState } = await import('./params');
+		expect(
+			parseLibraryState(new URLSearchParams('group=filament&sort=filament.material&dir=asc'))
+		).toMatchObject({ group: 'filament', sortKey: 'filament.material', sortAsc: true });
 	});
 });
 
