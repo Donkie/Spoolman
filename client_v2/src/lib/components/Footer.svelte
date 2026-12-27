@@ -50,6 +50,9 @@
 		justify-content: space-between;
 		gap: 16px;
 		padding: 6px 18px;
+		/* Same reason as the top bar: in a home-screen app the page extends behind
+		   the home indicator, so keep the version/sponsor row above it. */
+		padding-bottom: calc(6px + env(safe-area-inset-bottom));
 		background: var(--surface);
 		border-top: 1px solid var(--border);
 		font-size: 11.5px;
@@ -95,7 +98,7 @@
 
 	@media (max-width: 560px) {
 		.footer {
-			padding: 6px 12px;
+			padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
 		}
 		.sponsor {
 			font-size: 0;
