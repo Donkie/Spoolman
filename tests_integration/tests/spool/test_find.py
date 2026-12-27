@@ -1,5 +1,6 @@
 """Integration tests for the Spool API endpoint."""
 
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -225,6 +226,7 @@ def test_find_all_spools_limit_asc_offset_outside_range(spools: Fixture):  # noq
         "remaining_weight",
         "used_length",
         "remaining_length",
+        "price_per_kg",
         "location",
         "lot_nr",
         "comment",
@@ -545,3 +547,76 @@ def test_find_spools_sort_last_used_puts_never_used_last(random_filament: dict[s
     finally:
         for spool_id in spool_ids:
             httpx.delete(f"{URL}/api/v1/spool/{spool_id}").raise_for_status()
+
+
+def test_find_spools_sort_price_per_kg():
+    """Price/kg pairs each price with the weight it covers, and sorts spools without one last.
+
+    A spool's own price covers its initial weight; the filament price covers the filament's
+    net weight, even when the spool's initial weight differs from it.
+    """
+    tag = uuid.uuid4().hex[:8]
+
+    def add_filament(name: str, price: float | None = None) -> int:
+        payload: dict[str, Any] = {
+            "name": f"{tag}-{name}",
+            "material": "PLA",
+            "density": 1.25,
+            "diameter": 1.75,
+            "weight": 1000,
+        }
+        if price is not None:
+            payload["price"] = price
+        result = httpx.post(f"{URL}/api/v1/filament", json=payload)
+        result.raise_for_status()
+        return result.json()["id"]
+
+    def add_spool(filament_id: int, **fields: float) -> int:
+        result = httpx.post(f"{URL}/api/v1/spool", json={"filament_id": filament_id, **fields})
+        result.raise_for_status()
+        return result.json()["id"]
+
+    filament_ids = [
+        add_filament("a"),
+        add_filament("b"),
+        add_filament("c"),
+        add_filament("d"),
+        add_filament("e", price=40),
+        add_filament("f", price=25),
+        add_filament("g"),
+    ]
+    spool_ids: list[int] = []
+    try:
+        spool_ids.extend(
+            [
+                add_spool(filament_ids[0], price=20),
+                add_spool(filament_ids[1], price=10, initial_weight=500),
+                add_spool(filament_ids[2], price=30),
+                add_spool(filament_ids[3], price=5),
+                # Falls back to the filament price for the filament's 1000 g.
+                add_spool(filament_ids[4]),
+                # Filament price 25 for 1000 g -> 25/kg, not 25 / 0.75 kg = 33.33/kg.
+                add_spool(filament_ids[5], initial_weight=750),
+                # No price anywhere -> no price per kilogram, sorts last in both directions.
+                add_spool(filament_ids[6]),
+            ],
+        )
+        a, b, c, d, e, f, g = spool_ids
+        filament_filter = ",".join(str(filament_id) for filament_id in filament_ids)
+
+        def sorted_ids(order: str) -> list[int]:
+            result = httpx.get(
+                f"{URL}/api/v1/spool",
+                params={"filament.id": filament_filter, "sort": f"price_per_kg:{order},id:asc"},
+            )
+            result.raise_for_status()
+            return [spool["id"] for spool in result.json()]
+
+        # Per kg: d=5, a=20, b=10/0.5=20 (tie, broken by id), f=25, c=30, e=40, g=none.
+        assert sorted_ids("asc") == [d, a, b, f, c, e, g]
+        assert sorted_ids("desc") == [e, c, f, a, b, d, g]
+    finally:
+        for spool_id in spool_ids:
+            httpx.delete(f"{URL}/api/v1/spool/{spool_id}").raise_for_status()
+        for filament_id in filament_ids:
+            httpx.delete(f"{URL}/api/v1/filament/{filament_id}").raise_for_status()

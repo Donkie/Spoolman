@@ -554,6 +554,7 @@
     "spool.fields.material": "Material",
     "spool.fields.measuredWeight": "Measured Weight",
     "spool.fields.price": "Price",
+    "spool.fields.pricePerKg": "Price / kg",
     "spool.fields.registered": "Registered",
     "spool.fields.remainingWeight": "Remaining Weight",
     "spool.fields.spoolWeight": "Spool Weight",
