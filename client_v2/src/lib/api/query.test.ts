@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { allPages, buildCatalogQuery, buildGroupQuery, buildVendorTotalsQuery } from './query';
+import {
+	allPages,
+	buildCatalogQuery,
+	buildFlatSpoolQuery,
+	buildGroupQuery,
+	buildVendorTotalsQuery
+} from './query';
 import type { LibraryState } from '$lib/library/params';
 
 // A filament with no spools is the one you need to re-order, and grouping by
@@ -87,6 +93,46 @@ describe('buildGroupQuery — includeEmpty', () => {
 		// A filament whose every spool is archived has none to print with, so it
 		// belongs in the list for the same reason a filament with no spools does.
 		expect(buildGroupQuery(state({ showArchived: false })).includeEmpty).toBe(true);
+	});
+});
+
+describe('buildGroupQuery — paging', () => {
+	it('pages by spools from the URL page/page size by default', () => {
+		const q = buildGroupQuery(state({ page: 3, pageSize: 20 }));
+		expect(q).toMatchObject({ pageBy: 'spools', limit: 20, offset: 40 });
+	});
+
+	it('lets an explicit window override limit, offset and pageBy', () => {
+		const q = buildGroupQuery(state({ page: 3, pageSize: 20 }), undefined, {
+			pageBy: 'groups',
+			limit: 25,
+			offset: 50
+		});
+		expect(q).toMatchObject({ pageBy: 'groups', limit: 25, offset: 50 });
+	});
+
+	it('keeps filters, sort and includeEmpty semantics with a window', () => {
+		const filters = [{ prop: 'material', value: 'PLA' }];
+		const q = buildGroupQuery(state({ filters }), undefined, { pageBy: 'groups', limit: 20, offset: 0 });
+		expect(q.filters).toEqual({ material: ['PLA'] });
+		expect(q.includeEmpty).toBe(true);
+		expect(q.sort).toEqual([{ field: 'group.last_used', dir: 'desc' }]);
+	});
+});
+
+describe('buildFlatSpoolQuery — paging', () => {
+	it('uses the URL page/page size by default', () => {
+		const q = buildFlatSpoolQuery(state({ group: 'none', page: 4, pageSize: 50 }));
+		expect(q).toMatchObject({ limit: 50, offset: 150 });
+		expect(q.groupScope).toBeUndefined();
+	});
+
+	it('lets an explicit window override limit and offset for infinite-scroll chunks', () => {
+		const q = buildFlatSpoolQuery(state({ group: 'none', page: 4, pageSize: 50 }), undefined, {
+			limit: 100,
+			offset: 200
+		});
+		expect(q).toMatchObject({ limit: 100, offset: 200 });
 	});
 });
 

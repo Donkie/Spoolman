@@ -48,6 +48,12 @@ export interface GroupSummary {
 	/** Vendor groups only: how many filaments the group spans — every matching
 	 *  filament of the manufacturer when includeEmpty, else those with spools. */
 	filamentCount?: number;
+	/** Spool-paged group responses only: 0-based offset of this page's spool
+	 *  slice within the group. Absent when groups are paged whole. */
+	pageSpoolOffset?: number;
+	/** Spool-paged group responses only: how many of this group's spools are on
+	 *  this page. Absent when groups are paged whole. */
+	pageSpoolCount?: number;
 	/** Filament groups, with GroupQuery.preview: the first few spools (by id). */
 	previewSpools?: SpoolPreview[];
 	/** Vendor groups, with GroupQuery.preview: the first few filaments (by name). */
@@ -100,6 +106,9 @@ export interface GroupQuery {
 	includeEmpty?: boolean;
 	/** Attach previewSpools / previewFilaments to filament / vendor groups. */
 	preview?: boolean;
+	/** What `limit`/`offset` count: groups (the default) or spools. In spools
+	 *  mode groups intersecting the spool slice are returned with their slice. */
+	pageBy?: 'groups' | 'spools';
 	limit: number;
 	offset: number;
 	lowThreshold: number;

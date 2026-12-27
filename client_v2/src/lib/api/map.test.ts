@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filamentPatchToApi, mapSpool, spoolPatchToApi } from './map';
+import { filamentPatchToApi, mapGroup, mapSpool, spoolPatchToApi } from './map';
 
 // The client models a spool's filament as a string id (ids are strings across the
 // reactive cache), but PATCH /spool/{id} takes a number and rejects an explicit
@@ -94,6 +94,37 @@ describe('spoolPatchToApi — values a spool can override', () => {
 			spool_weight: 261,
 			price: 24.5
 		});
+	});
+});
+
+describe('mapGroup — spool page slice', () => {
+	it('maps page_spool_offset and page_spool_count when present', () => {
+		const group = mapGroup({
+			group_by: 'material',
+			key: 'PLA',
+			spool_count: 12,
+			in_use_count: 4,
+			total_remaining_weight: 1000,
+			last_used: null,
+			page_spool_offset: 5,
+			page_spool_count: 3
+		});
+		expect(group.spoolCount).toBe(12);
+		expect(group.pageSpoolOffset).toBe(5);
+		expect(group.pageSpoolCount).toBe(3);
+	});
+
+	it('leaves the slice fields undefined for group-paged responses', () => {
+		const group = mapGroup({
+			group_by: 'material',
+			key: 'PLA',
+			spool_count: 12,
+			in_use_count: 4,
+			total_remaining_weight: 1000,
+			last_used: null
+		});
+		expect(group.pageSpoolOffset).toBeUndefined();
+		expect(group.pageSpoolCount).toBeUndefined();
 	});
 });
 

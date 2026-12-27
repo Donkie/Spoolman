@@ -170,6 +170,7 @@ class HttpSpoolSource {
 		const params: QueryParams = {
 			group_by: query.field,
 			sort: sortParam(query.sort),
+			page_by: query.pageBy,
 			limit: query.limit,
 			offset: query.offset,
 			allow_archived: query.allowArchived ? 'true' : undefined,

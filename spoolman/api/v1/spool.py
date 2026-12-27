@@ -448,11 +448,16 @@ async def notify_any(
     description=(
         "Group spools that match the search query by one axis (filament, vendor, material, "
         "location, or a spool extra field) and return per-group aggregates: spool count, "
-        "in-use count, total remaining weight and most recent usage. Pagination is over groups, so "
-        "a group is never split and its aggregates are always complete. Uses the same filters as "
-        "the spool search endpoint. The total number of matching groups is returned in the "
-        "x-total-count header, and the spool count and remaining weight (grams) summed over all "
-        "matching groups in the x-total-spools and x-total-remaining-weight headers."
+        "in-use count, total remaining weight and most recent usage. Uses the same filters as "
+        "the spool search endpoint. By default (page_by=groups) pagination is over groups, so a "
+        "group is never split and its aggregates are always complete. With page_by=spools, "
+        "limit/offset paginate the globally ordered spool stream in group order: a group can be "
+        "split across pages and appears on every page it intersects, with page_spool_offset and "
+        "page_spool_count describing its slice while its aggregates remain complete. Empty groups "
+        "count as one page unit in that mode. The x-total-count header reports the total number of "
+        "matching groups for page_by=groups, or total page units (spools plus one per empty group) "
+        "for page_by=spools. The spool count and remaining weight (grams) summed over all matching "
+        "groups are returned in x-total-spools and x-total-remaining-weight."
     ),
     response_model_exclude_none=True,
     responses={
@@ -590,13 +595,38 @@ async def find_groups(
             examples=["group.last_used:desc"],
         ),
     ] = None,
+    page_by: Annotated[
+        str,
+        Query(
+            title="Page By",
+            description=(
+                'The unit limit and offset paginate over: "groups" (default) pages whole groups '
+                'without splitting them, while "spools" pages the globally ordered spool stream '
+                "in group order so a group can appear on every page it intersects. Empty groups "
+                "count as one page unit in spools mode."
+            ),
+            examples=["groups", "spools"],
+        ),
+    ] = "groups",
     limit: Annotated[
         int | None,
-        Query(title="Limit", description="Maximum number of groups in the response."),
+        Query(
+            title="Limit",
+            description=(
+                "Maximum number of page units in the response: groups when page_by=groups, or "
+                "spools (with each empty group counting as one unit) when page_by=spools."
+            ),
+        ),
     ] = None,
     offset: Annotated[
         int,
-        Query(title="Offset", description="Offset in the full group result set if a limit is set."),
+        Query(
+            title="Offset",
+            description=(
+                "Offset in page units in the result set if a limit is set (or in spools when "
+                "page_by=spools): groups when page_by=groups, spools when page_by=spools."
+            ),
+        ),
     ] = 0,
 ) -> JSONResponse:
     try:
@@ -613,6 +643,7 @@ async def find_groups(
         page = await spool.find_groups(
             db=db,
             group_by=group_by,
+            page_by=page_by,
             filament_name=filament_name,
             filament_id=filament_ids,
             filament_material=filament_material,
@@ -648,6 +679,8 @@ async def find_groups(
             filament=Filament.from_db(group.filament) if group.filament is not None else None,
             vendor=Vendor.from_db(group.vendor) if group.vendor is not None else None,
             filament_count=group.filament_count,
+            page_spool_offset=group.page_spool_offset,
+            page_spool_count=group.page_spool_count,
             spools=group.spools,
             filaments=group.filaments,
         )
@@ -656,7 +689,7 @@ async def find_groups(
     return JSONResponse(
         content=jsonable_encoder(content, exclude_none=True),
         headers={
-            "x-total-count": str(page.total_count),
+            "x-total-count": str(page.total_page_units if page_by == "spools" else page.total_count),
             "x-total-spools": str(page.total_spools),
             "x-total-remaining-weight": str(page.total_remaining_weight),
         },

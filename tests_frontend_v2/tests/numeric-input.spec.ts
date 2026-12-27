@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import {
   expectAppShell,
@@ -21,6 +22,21 @@ import {
  * assertions below type with real key events rather than `fill()`, which would set
  * the value straight onto the element and skip the keystroke filter entirely.
  */
+
+/**
+ * Narrow the library to the spools at `location`.
+ *
+ * A freshly added spool has never been used, so the default "last used" order puts
+ * its group last; and the grouped library pages by spools. Once the shared database
+ * holds more than a page of spools (other specs leave theirs behind), the new group
+ * is no longer on the first page. Filtering by the test's own unique location makes
+ * the new spool the only thing listed, wherever it would otherwise land.
+ */
+async function showLocation(page: Page, location: string): Promise<void> {
+  const query = new URLSearchParams({ f: `location:${encodeURIComponent(location)}` });
+  await page.goto(`/?${query}`);
+  await expectAppShell(page);
+}
 
 test("a decimal comma is accepted everywhere a number is typed", async ({ page }) => {
   const vendorName = unique("Vendor");
@@ -63,6 +79,7 @@ test("a decimal comma is accepted everywhere a number is typed", async ({ page }
 
   await test.step("the values were stored as decimals, not as whole numbers", async () => {
     // The group subtitle comes back from the API, so 1,75 mm survived the round trip.
+    await showLocation(page, locationName);
     await expect(page.getByText(`${vendorName} · 1.75 mm`)).toBeVisible();
 
     const panel = await searchFor(page, filamentName);
@@ -160,6 +177,7 @@ test("a comma typed into an extra field is stored as a decimal", async ({ page }
     });
 
     await test.step("the spool came back from the API holding 2.5", async () => {
+      await showLocation(page, locationName);
       const spoolRow = page.getByRole("link").filter({ hasText: locationName });
       await spoolRow.first().click();
       await expect(page.getByLabel(fieldName, { exact: true })).toHaveValue("2.5");

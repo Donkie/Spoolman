@@ -244,13 +244,38 @@ describe('page size', () => {
 		expect(await hrefFor(`${DEFAULT_VIEW},"size":100}`, '')).toBe('/?size=100');
 	});
 
+	it('restores an unlimited stored page size as size=all', async () => {
+		expect(await hrefFor(`${DEFAULT_VIEW},"size":0}`, '')).toBe('/?size=all');
+	});
+
 	it('lets an explicit URL page size win', async () => {
 		expect(await hrefFor(`${DEFAULT_VIEW},"size":100}`, '?size=50')).toBeNull();
+		expect(await hrefFor(`${DEFAULT_VIEW},"size":0}`, '?size=all')).toBeNull();
 	});
 
 	it('falls back to the default for an old stored view or an invalid size', async () => {
 		expect(await hrefFor(`${DEFAULT_VIEW}}`, '')).toBeNull();
 		expect(await hrefFor(`${DEFAULT_VIEW},"size":"100"}`, '')).toBeNull();
 		expect(await hrefFor(`${DEFAULT_VIEW},"size":-5}`, '')).toBeNull();
+	});
+
+	it('parses size=all as unlimited on spools and serializes it back', async () => {
+		vi.resetModules();
+		stub(null);
+		const { parseLibraryState, selectHrefFromState, UNLIMITED_PAGE_SIZE } = await import('./params');
+		const state = parseLibraryState(new URLSearchParams('size=all'));
+		expect(UNLIMITED_PAGE_SIZE).toBe(0);
+		expect(state.pageSize).toBe(0);
+		expect(selectHrefFromState(state, 'spool', '7')).toBe('?size=all&sel=spool%3A7');
+	});
+
+	it('keeps numeric zero invalid and ignores unlimited in catalog views', async () => {
+		vi.resetModules();
+		stub(null);
+		const { parseLibraryState } = await import('./params');
+		expect(parseLibraryState(new URLSearchParams('size=0')).pageSize).toBe(20);
+		expect(parseLibraryState(new URLSearchParams('size=all')).pageSize).toBe(0);
+		expect(parseLibraryState(new URLSearchParams('view=filaments&size=all')).pageSize).toBe(20);
+		expect(parseLibraryState(new URLSearchParams('view=manufacturers&size=all')).pageSize).toBe(20);
 	});
 });

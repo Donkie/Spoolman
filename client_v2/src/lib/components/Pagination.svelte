@@ -20,16 +20,37 @@
 		/** When set, page controls render as real `<a href>` links (open-in-new-tab,
 		 *  copy-link) pointing at each page. `onpage` is the fallback when absent. */
 		hrefFor?: (page: number) => string;
+		/** Override the page count when `total` describes a different unit. */
+		pageCount?: number;
+		/** Offer the "unlimited" page size (0) for infinite-scrolling lists. */
+		allowUnlimited?: boolean;
 	}
 
-	let { page, pageSize, total, unit = '', summary, onpage, onpagesize, hrefFor }: Props = $props();
+	let {
+		page,
+		pageSize,
+		total,
+		unit = '',
+		summary,
+		onpage,
+		onpagesize,
+		hrefFor,
+		pageCount: pageCountOverride,
+		allowUnlimited = false
+	}: Props = $props();
 
-	let pageCount = $derived(Math.max(1, Math.ceil(total / pageSize)));
-	let from = $derived(total === 0 ? 0 : (page - 1) * pageSize + 1);
-	let to = $derived(Math.min(total, page * pageSize));
+	// A zero page size means unlimited/infinite scroll (see library/params).
+	let unlimited = $derived(pageSize === 0);
+	let pageCount = $derived(unlimited ? 1 : Math.max(1, pageCountOverride ?? Math.ceil(total / pageSize)));
+	let from = $derived(unlimited || total === 0 ? 0 : (page - 1) * pageSize + 1);
+	let to = $derived(unlimited ? total : Math.min(total, page * pageSize));
 	let countLabel = $derived(
-		summary ??
-			(total === 0 ? m['pagination.empty']({ unit }) : m['pagination.range']({ from, to, total, unit }))
+		unlimited
+			? total === 0
+				? m['pagination.empty']({ unit })
+				: m['pagination.total']({ total, unit })
+			: (summary ??
+					(total === 0 ? m['pagination.empty']({ unit }) : m['pagination.range']({ from, to, total, unit })))
 	);
 
 	// Windowed page numbers with 1 … n … last.
@@ -58,7 +79,7 @@
 	<span class="count">{countLabel}</span>
 
 	<div class="controls">
-		{#if pageCount > 1}
+		{#if !unlimited && pageCount > 1}
 			<div class="nums">
 				{#if hrefFor && page > 1}
 					<a
@@ -113,6 +134,9 @@
 			{#each sizes as s (s)}
 				<option value={s}>{m['pagination.perPage']({ size: s })}</option>
 			{/each}
+			{#if allowUnlimited}
+				<option value={0}>{m['pagination.perPageUnlimited']()}</option>
+			{/if}
 		</select>
 	</div>
 </div>

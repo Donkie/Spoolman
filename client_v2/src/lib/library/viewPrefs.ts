@@ -63,7 +63,8 @@ export function parseStoredView(raw: string | null): StoredView | null {
 			showEmpty: empty === true,
 			showLotNumbers: lots === true,
 			// An absent or unusable size is the default, not a reason to drop the entry.
-			pageSize: typeof size === 'number' && Number.isInteger(size) && size > 0 ? size : DEFAULT_PAGE_SIZE
+			// Zero is the remembered unlimited size (infinite scrolling).
+			pageSize: typeof size === 'number' && Number.isInteger(size) && size >= 0 ? size : DEFAULT_PAGE_SIZE
 		};
 	} catch {
 		// Corrupt entry: the shipped view is no worse than what a first-time

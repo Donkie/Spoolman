@@ -174,6 +174,8 @@ export function mapGroup(g: Json): GroupSummary {
 		lastUsedLabel: formatDurationShort(g.last_used),
 		lastUsedSort: 0,
 		filamentCount: g.filament_count ?? undefined,
+		pageSpoolOffset: g.page_spool_offset ?? undefined,
+		pageSpoolCount: g.page_spool_count ?? undefined,
 		previewSpools: (g.spools as Json[] | undefined)?.map((s) => ({
 			id: String(s.id),
 			remaining: s.remaining_weight ?? null,

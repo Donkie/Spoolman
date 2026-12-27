@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupUnusedByFilament, rowIdentity, usageLabel } from './library';
+import { groupUnusedByFilament, orderedGroupRows, rowIdentity, usageLabel } from './library';
 import type { SpoolVM } from './library';
 import { mapSpool } from '$lib/api/map';
 
@@ -87,6 +87,25 @@ describe('groupUnusedByFilament', () => {
 
 	it('handles an empty pile', () => {
 		expect(groupUnusedByFilament([])).toEqual([]);
+	});
+});
+
+describe('orderedGroupRows', () => {
+	const vm = (id: number, filamentId: string, unused: boolean) =>
+		({ spool: { id, filamentId, unused } }) as SpoolVM;
+
+	it('places an unused pile at its first sorted occurrence', () => {
+		const rows = orderedGroupRows([
+			vm(1, 'used', false),
+			vm(2, 'generic', true),
+			vm(3, 'herz', false),
+			vm(4, 'generic', true)
+		]);
+		expect(rows).toEqual([
+			{ kind: 'spool', vm: vm(1, 'used', false) },
+			{ kind: 'unused', unused: [vm(2, 'generic', true), vm(4, 'generic', true)] },
+			{ kind: 'spool', vm: vm(3, 'herz', false) }
+		]);
 	});
 });
 

@@ -26,6 +26,8 @@ export interface SpoolVM {
 	rightLabel: string;
 }
 
+export type GroupSpoolRow = { kind: 'spool'; vm: SpoolVM } | { kind: 'unused'; unused: SpoolVM[] };
+
 /** Minimal shape a group header renders from (GroupSummary satisfies it). */
 export interface GroupHeaderInfo {
 	title: string;
@@ -96,6 +98,28 @@ export function groupUnusedByFilament(unused: SpoolVM[]): SpoolVM[][] {
 		else buckets.set(key, [vm]);
 	}
 	return [...buckets.values()];
+}
+
+/** Keep used and unused rows in backend order, collapsing unused piles at their first occurrence. */
+export function orderedGroupRows(spools: SpoolVM[]): GroupSpoolRow[] {
+	const unusedBuckets = groupUnusedByFilament(spools.filter((vm) => vm.spool.unused));
+	const bucketsByFilament = new Map(unusedBuckets.map((bucket) => [bucket[0].spool.filamentId, bucket]));
+	const emitted = new Set<string>();
+	const rows: GroupSpoolRow[] = [];
+
+	for (const vm of spools) {
+		if (!vm.spool.unused) {
+			rows.push({ kind: 'spool', vm });
+			continue;
+		}
+		const filamentId = vm.spool.filamentId;
+		if (emitted.has(filamentId)) continue;
+		const bucket = bucketsByFilament.get(filamentId);
+		if (!bucket) continue;
+		emitted.add(filamentId);
+		rows.push({ kind: 'unused', unused: bucket });
+	}
+	return rows;
 }
 
 // --- contextual row identity ---------------------------------------------

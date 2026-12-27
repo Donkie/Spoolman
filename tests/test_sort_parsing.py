@@ -5,9 +5,17 @@ raised an unhandled exception and surfaced as a 500.
 """
 
 import pytest
+import sqlalchemy
 
 from spoolman.database import models
-from spoolman.database.utils import SortOrder, parse_nested_field, parse_sort
+from spoolman.database.extra_field_query import extra_field_sort_expr
+from spoolman.database.utils import (
+    SortOrder,
+    case_insensitive_sort_expr,
+    parse_nested_field,
+    parse_sort,
+)
+from spoolman.extra_field_registry import ExtraFieldType
 
 
 def test_none_yields_no_sort():
@@ -67,6 +75,49 @@ def test_mapped_column_resolves():
 def test_relationship_traversal_still_works():
     assert parse_nested_field(models.Spool, "filament.name") is models.Filament.name
     assert parse_nested_field(models.Filament, "vendor.name") is models.Vendor.name
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        models.Vendor.name,
+        models.Vendor.comment,
+        models.Vendor.external_id,
+        models.Filament.name,
+        models.Filament.material,
+        models.Filament.article_number,
+        models.Filament.comment,
+        models.Filament.color_hex,
+        models.Filament.multi_color_hexes,
+        models.Filament.multi_color_direction,
+        models.Filament.external_id,
+        models.Spool.location,
+        models.Spool.lot_nr,
+        models.Spool.comment,
+    ],
+)
+def test_text_sort_expression_is_case_insensitive(field: sqlalchemy.ColumnElement):
+    assert case_insensitive_sort_expr(field).compare(sqlalchemy.func.lower(field))
+
+
+def test_numeric_sort_expression_is_unchanged():
+    assert case_insensitive_sort_expr(models.Spool.id) is models.Spool.id
+
+
+def test_forced_text_sort_expression_is_case_insensitive():
+    value = sqlalchemy.column("value")
+    assert case_insensitive_sort_expr(value, force_text=True).compare(sqlalchemy.func.lower(value))
+
+
+@pytest.mark.parametrize("field_type", [ExtraFieldType.text, ExtraFieldType.choice])
+def test_text_extra_field_sort_expression_is_case_insensitive(field_type: ExtraFieldType):
+    value = sqlalchemy.column("value")
+    assert extra_field_sort_expr(value, field_type).compare(sqlalchemy.func.lower(value))
+
+
+def test_numeric_extra_field_sort_expression_is_numeric():
+    value = sqlalchemy.literal("1", type_=sqlalchemy.String())
+    assert extra_field_sort_expr(value, ExtraFieldType.integer).compare(sqlalchemy.cast(value, sqlalchemy.Integer))
 
 
 @pytest.mark.parametrize("field", ["metadata", "registry", "awaitable_attrs"])

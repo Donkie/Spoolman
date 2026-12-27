@@ -567,6 +567,23 @@ class SpoolGroup(BaseModel):
         ),
         examples=[4],
     )
+    page_spool_offset: int | None = Field(
+        None,
+        description=(
+            "Only with page_by=spools: zero-based offset within this group's matching spools where "
+            "the current page's slice of the group starts. Empty groups report 0."
+        ),
+        examples=[5],
+    )
+    page_spool_count: int | None = Field(
+        None,
+        description=(
+            "Only with page_by=spools: number of this group's matching spools that belong to the "
+            "current page. Empty groups report 0. The group's other aggregates always describe the "
+            "full group."
+        ),
+        examples=[20],
+    )
     spools: list[SpoolGroupPreviewSpool] | None = Field(
         None,
         description=(

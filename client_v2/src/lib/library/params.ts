@@ -22,6 +22,9 @@ import { rememberedView, rememberView } from './viewPrefs';
 
 export type GroupMode = 'filament' | 'vendor' | 'material' | 'location' | 'none';
 
+/** Internal `pageSize` marker for infinite scrolling, serialised in URLs as `size=all`. */
+export const UNLIMITED_PAGE_SIZE = 0;
+
 /**
  * Which list the Library shows. Spools is the Library proper; the other two are
  * the power-user catalog sub-views, reached from the Library tab's menu, the
@@ -129,6 +132,11 @@ function parsePositiveInt(value: string | null, fallback: number): number {
 	return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
+function parsePageSize(value: string | null, allowUnlimited: boolean): number {
+	if (allowUnlimited && value === 'all') return UNLIMITED_PAGE_SIZE;
+	return parsePositiveInt(value, DEFAULTS.pageSize);
+}
+
 /**
  * Parse a URL's query params into the canonical Library state (the load fn's
  * job). A pure function of the URL, deliberately: SvelteKit caches and preloads
@@ -157,7 +165,7 @@ export function parseLibraryState(params: URLSearchParams): LibraryState {
 		showEmpty: params.get('empty') === '1',
 		showLotNumbers: params.get('lots') === '1',
 		page: parsePositiveInt(params.get('page'), DEFAULTS.page),
-		pageSize: parsePositiveInt(params.get('size'), DEFAULTS.pageSize)
+		pageSize: parsePageSize(params.get('size'), view === 'spools')
 	};
 
 	if (view !== 'spools') {
@@ -217,7 +225,13 @@ function serializeState(s: LibraryState): string {
 	if (s.showEmpty !== DEFAULTS.showEmpty) p.set('empty', s.showEmpty ? '1' : '0');
 	if (s.showLotNumbers !== DEFAULTS.showLotNumbers) p.set('lots', s.showLotNumbers ? '1' : '0');
 	if (s.page !== DEFAULTS.page) p.set('page', String(s.page));
-	if (s.pageSize !== DEFAULTS.pageSize) p.set('size', String(s.pageSize));
+	// Only the spool view can be unlimited; catalogs always stay numeric and
+	// ignore an unlimited size if one reaches them.
+	const pageSize =
+		s.view === 'spools' ? s.pageSize : s.pageSize === UNLIMITED_PAGE_SIZE ? DEFAULTS.pageSize : s.pageSize;
+	if (pageSize !== DEFAULTS.pageSize) {
+		p.set('size', pageSize === UNLIMITED_PAGE_SIZE ? 'all' : String(pageSize));
+	}
 	if (s.selection) p.set('sel', `${s.selection.kind}:${s.selection.id}`);
 	return p.toString();
 }
@@ -403,7 +417,9 @@ export function setPage(page: number): void {
 }
 
 export function setPageSize(pageSize: number): void {
-	navigate({ ...currentState(), pageSize, page: DEFAULTS.page });
+	const s = currentState();
+	const nextSize = pageSize === UNLIMITED_PAGE_SIZE && s.view !== 'spools' ? DEFAULTS.pageSize : pageSize;
+	navigate({ ...s, pageSize: nextSize, page: DEFAULTS.page });
 }
 
 export function select(kind: EntityKind, id: string): void {
