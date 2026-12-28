@@ -218,6 +218,9 @@ export interface SortDef {
  */
 export const FIXED_SORTS: SortDef[] = [
 	// Spool
+	// The spool's own number. The API already sorts by `id`; the old UI offered it and the new
+	// one dropped it, so a shelf ordered by number (1, 2, 10) had to be faked with a custom field.
+	{ key: 'id', labelKey: m['spool.fields.id'], section: 'spool' },
 	{ key: 'last_used', labelKey: m['spool.fields.lastUsed'], section: 'spool', groupField: 'group.last_used' },
 	{ key: 'first_used', labelKey: m['spool.fields.firstUsed'], section: 'spool' },
 	{ key: 'registered', labelKey: m['spool.fields.registered'], section: 'spool' },
@@ -387,6 +390,7 @@ const AXIS_NAME_SORT: Record<string, string> = {
 // Text/name sorts read naturally A→Z; numeric, weight and date sorts default to
 // most / most-recent first. Consulted when a sort key is first selected.
 const ASC_DEFAULT_SORTS = new Set([
+	'id',
 	'filament.name',
 	'filament.material',
 	'filament.vendor.name',

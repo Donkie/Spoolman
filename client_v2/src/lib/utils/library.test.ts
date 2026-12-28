@@ -1,11 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { groupUnusedByFilament, rowIdentity, usageLabel } from './library';
+import { defaultSortAsc, groupUnusedByFilament, resolveSortField, rowIdentity, sortDefs, usageLabel } from './library';
 import type { SpoolVM } from './library';
 import { mapSpool } from '$lib/api/map';
 
 // The usage status is the one thing every spool row claims, and #986 was it claiming the
 // wrong thing: a spool still in its vacuum pack reported "in use". Both halves of that bug
 // are pinned here — what counts as used, and what the label says when it is.
+
+describe('sort by spool number', () => {
+	it('offers the spool id, sends it through unchanged, and reads it smallest first', () => {
+		const spool = sortDefs().find((sort) => sort.key === 'id');
+
+		expect(spool?.section).toBe('spool');
+		expect(resolveSortField('id')).toBe('id');
+		expect(defaultSortAsc('id')).toBe(true);
+	});
+});
 
 describe('mapSpool unused', () => {
 	it('treats a spool with no usage as unused', () => {
