@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSortAsc, groupUnusedByFilament, resolveSortField, rowIdentity, sortDefs, usageLabel } from './library';
+import {
+	defaultSortAsc,
+	groupUnusedByFilament,
+	resolveSortField,
+	rowIdentity,
+	sortDefs,
+	usageLabel
+} from './library';
 import type { SpoolVM } from './library';
 import { mapSpool } from '$lib/api/map';
 
