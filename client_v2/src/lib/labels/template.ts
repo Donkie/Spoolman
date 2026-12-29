@@ -8,6 +8,7 @@ import * as m from '$lib/paraglide/messages';
 // but resolving the v2 camelCase domain types instead of the raw API JSON.
 //
 // Supported syntax:
+//   {filament.id:03}, {spool.id:03} → zero-pad IDs to a minimum width (1–99)
 //   {path}                       → the value, or "?" if missing
 //   {prefix{path}suffix}         → whole block dropped when the value is missing
 //   {entity.extra.<key>}         → a custom (extra) field value
@@ -89,11 +90,12 @@ function resolvePath(path: string, b: LabelBinding): string {
 		}
 	}
 
-	const resolver = RESOLVERS[path];
+	const paddedId = path.match(/^((?:spool|filament)\.id):0([1-9]\d?)$/);
+	const resolver = RESOLVERS[paddedId?.[1] ?? path];
 	if (!resolver) return MISSING;
 	const value = resolver(b);
 	if (value === undefined || value === null || value === '') return MISSING;
-	return String(value);
+	return paddedId ? String(value).padStart(Number(paddedId[2]), '0') : String(value);
 }
 
 /**
