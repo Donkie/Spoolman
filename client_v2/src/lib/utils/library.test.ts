@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupUnusedByFilament, rowIdentity, usageLabel } from './library';
+import { groupUnusedByFilament, rowIdentity, unusedRowTitle, usageLabel } from './library';
 import type { SpoolVM } from './library';
 import { mapSpool } from '$lib/api/map';
 
@@ -129,5 +129,31 @@ describe('rowIdentity', () => {
 
 	it('omits the separator when the existing secondary text is empty', () => {
 		expect(rowIdentity({ ...vm('LOT'), rightLabel: '' }, 'filament', true).sub).toBe('Lot Nr LOT');
+	});
+});
+
+describe('unusedRowTitle', () => {
+	// The collapsed "N unused" row is named like the spool rows it expands to (#1318).
+	const vm = {
+		spool: { lot: '', unused: true },
+		filament: { name: 'PLA Noir', material: 'PLA', diameter: 1.75 },
+		vendor: { name: 'Artillery' },
+		rightLabel: 'unused'
+	} as SpoolVM;
+
+	const contexts = ['flat', 'filament', 'vendor', 'material', 'location'] as const;
+
+	it.each(contexts)('matches the spool row title in %s rows', (context) => {
+		expect(unusedRowTitle(vm, context)).toBe(rowIdentity(vm, context).title);
+	});
+
+	it('prefixes the manufacturer outside the manufacturer group', () => {
+		expect(unusedRowTitle(vm, 'location')).toBe('Artillery PLA Noir');
+		expect(unusedRowTitle(vm, 'material')).toBe('Artillery PLA Noir');
+		expect(unusedRowTitle(vm, 'flat')).toBe('Artillery PLA Noir');
+	});
+
+	it('leaves the manufacturer off under the manufacturer group', () => {
+		expect(unusedRowTitle(vm, 'vendor')).toBe('PLA Noir');
 	});
 });

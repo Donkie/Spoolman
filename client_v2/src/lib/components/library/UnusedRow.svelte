@@ -2,7 +2,7 @@
 	import Swatch from '../Swatch.svelte';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import SpoolRow from './SpoolRow.svelte';
-	import type { RowContext, SpoolVM } from '$lib/utils/library';
+	import { unusedRowTitle, type RowContext, type SpoolVM } from '$lib/utils/library';
 	import { isSelected } from '$lib/library/params';
 	import { truncTitle } from '$lib/actions/truncated';
 	import { page } from '$app/state';
@@ -39,6 +39,8 @@
 	let asDivider = $derived(context === 'filament');
 
 	let first = $derived(unused[0]);
+	// Name the pile like its expanded spool rows (see contextualIdentity, #1318).
+	let title = $derived(unusedRowTitle(first, context));
 	// "Y g each" only makes sense when every collapsed spool shares that weight.
 	// When they differ (rare) we drop the weight rather than quote a misleading
 	// one taken from whichever spool happens to sort first. A weight of 0 means
@@ -97,7 +99,7 @@
 			/>
 		{/if}
 		<span class="label" use:truncTitle>
-			<span class="fname">{first.filament.name}</span>
+			<span class="fname">{title}</span>
 			<span class="badge mono">{m['library.nUnused']({ count: unused.length })}</span>
 		</span>
 		<span class="sub">{sub}</span>
