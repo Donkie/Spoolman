@@ -290,7 +290,9 @@
 			</div>
 			{#each defs as f (f.key)}
 				<div class="row">
-					<span class="c-key mono">{f.key}</span>
+					<span class="c-key mono"
+						>{#each f.key.split('_') as part, i (i)}{#if i > 0}_<wbr />{/if}{part}{/each}</span
+					>
 					<span class="c-name"
 						>{f.name}{#if f.unit}<span class="unit"> ({f.unit})</span>{/if}</span
 					>
@@ -504,6 +506,16 @@
 		text-transform: uppercase;
 		letter-spacing: 0.06em;
 	}
+	/* Grid items default to min-width: auto, so a long key, name or type label
+	   cannot shrink below its content and pushes the row past the card, where
+	   the Edit/Delete buttons get clipped (#1358). Let these columns shrink and
+	   wrap instead. */
+	.c-key,
+	.c-name,
+	.c-type {
+		min-width: 0;
+		overflow-wrap: break-word;
+	}
 	.unit {
 		color: var(--text-dim);
 	}
@@ -684,6 +696,14 @@
 		background: var(--accent-fill-hover);
 	}
 	@media (max-width: 620px) {
+		/* Too narrow for key, name and both buttons side by side: give the
+		   buttons their own line under the key and name. */
+		.table {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+		}
+		.c-act {
+			grid-column: 1 / -1;
+		}
 		.form {
 			grid-template-columns: 1fr;
 		}
