@@ -49,4 +49,11 @@ if [ "$(id -u)" -eq 0 ]; then
     # NOT REACHABLE
 fi
 
+# Docker sets HOME=/ for a user without a passwd entry (docker run --user), which
+# puts the data in /.local. Use the documented path if that cannot be created.
+if [ -z "${SPOOLMAN_DIR_DATA+set}" ] && [ -z "$XDG_DATA_HOME" ] && [ "${HOME:-/}" = / ] &&
+    ! mkdir -p /.local/share/spoolman 2>/dev/null; then
+    export SPOOLMAN_DIR_DATA=/home/app/.local/share/spoolman
+fi
+
 exec uvicorn spoolman.main:app --host $SPOOLMAN_HOST --port $SPOOLMAN_PORT "$@"
