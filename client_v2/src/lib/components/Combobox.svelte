@@ -36,6 +36,12 @@
 	// Named by the enclosing <Field>'s label cell when there is one; see fieldLabel.ts.
 	const fieldLabelId = getFieldLabelId();
 	const listId = $props.id();
+	// What the user typed is kept as a draft and shown in place of `value` until they leave
+	// the box or pick an option, for the same reason as in EditableField: autosave responses,
+	// live updates and refetched lists carry the text as the server had it a moment ago, and
+	// writing that back would eat whatever was typed since (#1307).
+	let draft = $state<string | null>(null);
+	const text = $derived(draft ?? String(value ?? ''));
 	let open = $state(false);
 	let highlight = $state(-1);
 	let inputEl = $state<HTMLInputElement>();
@@ -51,7 +57,7 @@
 	// to "PLA"/"PLA+" rather than snapping back to the full list).
 	let typing = $state(false);
 	let filtered = $derived.by(() => {
-		const q = String(value).trim().toLowerCase();
+		const q = text.trim().toLowerCase();
 		if (!typing || !q) return options;
 		return options.filter((o) => o.toLowerCase().includes(q));
 	});
@@ -74,11 +80,13 @@
 		highlight = -1;
 	}
 	function choose(opt: string) {
+		draft = null;
 		oninput?.(opt);
 		close();
 		inputEl?.focus();
 	}
 	function onBlur(e: FocusEvent) {
+		draft = null;
 		// Tabbing (or otherwise moving focus) away from the input closes the list.
 		// Selecting an option keeps focus via choose() → inputEl.focus(); its
 		// onpointerdown preventDefault stops the click itself from blurring us.
@@ -88,7 +96,8 @@
 		close();
 	}
 	function onInput(e: Event & { currentTarget: HTMLInputElement }) {
-		oninput?.(e.currentTarget.value);
+		draft = e.currentTarget.value;
+		oninput?.(draft);
 		if (!open) openList();
 		typing = true;
 		highlight = -1;
@@ -115,7 +124,7 @@
 			if (highlight >= 0 && highlight < filtered.length) {
 				choose(filtered[highlight]);
 			} else {
-				const q = String(value).trim().toLowerCase();
+				const q = text.trim().toLowerCase();
 				const exact = filtered.find((o) => o.toLowerCase() === q);
 				if (exact) choose(exact);
 				else close();
@@ -155,7 +164,7 @@
 	class:mono
 	class:underline
 	class:invalid
-	{value}
+	value={text}
 	{placeholder}
 	{disabled}
 	role="combobox"
@@ -183,12 +192,12 @@
 		style="top:{rect.top}px; left:{rect.left}px; width:{rect.width}px;"
 	>
 		{#each filtered as opt, i (opt)}
-			<li role="option" aria-selected={opt === String(value)}>
+			<li role="option" aria-selected={opt === text}>
 				<button
 					type="button"
 					class="cbx-opt"
 					class:hl={i === highlight}
-					class:sel={opt === String(value)}
+					class:sel={opt === text}
 					onpointerdown={(e) => {
 						e.preventDefault();
 						choose(opt);
