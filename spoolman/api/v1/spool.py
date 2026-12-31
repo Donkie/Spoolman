@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import QueryParams
 
@@ -99,6 +99,8 @@ RegisteredFilter = Annotated[str | None, _date_query("registered", "Registered")
 
 
 class SpoolParameters(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     first_used: datetime | None = Field(None, description="First logged occurence of spool usage.")
     last_used: datetime | None = Field(None, description="Last logged occurence of spool usage.")
     filament_id: int = Field(description="The ID of the filament type of this spool.")
@@ -172,11 +174,15 @@ class SpoolUpdateParameters(SpoolParameters):
 
 
 class SpoolUseParameters(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     use_length: float | None = Field(None, description="Length of filament to reduce by, in mm.", examples=[2.2])
     use_weight: float | None = Field(None, description="Filament weight to reduce by, in g.", examples=[5.3])
 
 
 class SpoolMeasureParameters(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     weight: float = Field(description="Current gross weight of the spool, in g.", examples=[200])
 
 

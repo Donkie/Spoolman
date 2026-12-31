@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import (
@@ -41,6 +41,8 @@ router = APIRouter(
 
 
 class FilamentParameters(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     name: str | None = Field(
         None,
         max_length=64,
@@ -305,6 +307,7 @@ async def find(
                 "The similarity threshold for color matching. "
                 "A value between 0.0-100.0, where 0 means match only exactly the same color."
             ),
+            allow_inf_nan=False,
             examples=[20.0],
         ),
     ] = 20.0,
