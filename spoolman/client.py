@@ -22,6 +22,15 @@ logger = logging.getLogger(__name__)
 # register it ourselves rather than leaving installability to the environment.
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 
+# Without a Cache-Control header a browser guesses how long a file stays fresh, and can then start
+# an outdated client from its cache after an upgrade. HTML names the current bundles, so it has to
+# be revalidated on every use.
+CACHE_REVALIDATE = "no-cache"
+# SvelteKit puts a content hash in the name of every file below this folder, so a given URL never
+# changes its content.
+IMMUTABLE_PATH = "/_app/immutable/"
+CACHE_IMMUTABLE = "public, max-age=31536000, immutable"
+
 PathLike = Union[str, "os.PathLike[str]"]
 Scope = MutableMapping[str, Any]
 
@@ -203,11 +212,21 @@ class SinglePageApplication(StaticFiles):
         # If full_path points to the fallback document and we have a rewritten
         # version of it, return that instead of the raw file.
         if self.tweaked_html and Path(full_path).name == self.fallback_document:
-            return Response(self.tweaked_html, status_code=status_code, media_type="text/html")
+            return Response(
+                self.tweaked_html,
+                status_code=status_code,
+                media_type="text/html",
+                headers={"Cache-Control": CACHE_REVALIDATE},
+            )
 
         # Starlette >=1.x dropped the `method` kwarg from FileResponse; it now derives
         # HEAD handling from the request scope internally when the response is called.
         response = FileResponse(full_path, status_code=status_code, stat_result=stat_result)
+        # Set before the 304 check, which copies the header onto its response.
+        if Path(full_path).suffix == ".html":
+            response.headers["Cache-Control"] = CACHE_REVALIDATE
+        elif IMMUTABLE_PATH in Path(full_path).as_posix():
+            response.headers["Cache-Control"] = CACHE_IMMUTABLE
         if self.is_not_modified(response.headers, request_headers):
             return NotModifiedResponse(response.headers)
         return response
