@@ -33,12 +33,15 @@
 		else visitedPrint = true;
 	});
 
+	async function loadDesigns() {
+		await labelDesigns.load();
+		if (selectedId === null && labelDesigns.designs.length > 0) {
+			selectDesign(labelDesigns.designs[0].id);
+		}
+	}
+
 	$effect(() => {
-		void labelDesigns.load().then(() => {
-			if (selectedId === null && labelDesigns.designs.length > 0) {
-				selectDesign(labelDesigns.designs[0].id);
-			}
-		});
+		void loadDesigns();
 	});
 
 	function clone(d: LabelDesign): LabelDesign {
@@ -104,7 +107,7 @@
 				disabled={labelDesigns.designs.length === 0}
 			>
 				{#if labelDesigns.designs.length === 0}
-					<option value="">{m['labels.noDesignsOption']()}</option>
+					<option value="">{labelDesigns.loaded ? m['labels.noDesignsOption']() : ''}</option>
 				{/if}
 				{#each labelDesigns.designs as d (d.id)}
 					<option value={d.id}>{d.name}</option>
@@ -117,7 +120,9 @@
 
 			<div class="spacer"></div>
 
-			<Button variant="outline" onclick={newDesign}><Plus size={15} /> {m['labels.new']()}</Button>
+			<Button variant="outline" onclick={newDesign} disabled={!labelDesigns.loaded}
+				><Plus size={15} /> {m['labels.new']()}</Button
+			>
 			{#if working}
 				<Button variant="outline" onclick={duplicate}>{m['labels.duplicate']()}</Button>
 				<Button variant="outline" onclick={remove}>{m['buttons.delete']()}</Button>
@@ -162,7 +167,12 @@
 					<PrintLayoutPanel design={working} {preselected} />
 				</div>
 			{/if}
-		{:else}
+		{:else if labelDesigns.failed}
+			<div class="blank" role="alert">
+				<p>{m['library.apiError']()}</p>
+				<Button onclick={loadDesigns}>{m['buttons.retry']()}</Button>
+			</div>
+		{:else if labelDesigns.loaded}
 			<div class="blank">
 				<p>{m['labels.blank']()}</p>
 				<Button onclick={newDesign}><Plus size={15} /> {m['labels.createFirst']()}</Button>

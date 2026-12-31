@@ -14,10 +14,17 @@ function uid(): string {
 
 class LabelDesigns {
 	designs = $state<LabelDesign[]>([]);
+	/** Set only once the stored designs are in hand, so a failed load can be retried. */
 	loaded = $state(false);
+	/** The last load failed: what is stored is unknown, which is not the same as empty. */
+	failed = $state(false);
+
+	// Changes run one after the other, so each one reads what the previous one stored.
+	private queue: Promise<unknown> = Promise.resolve();
 
 	async load(): Promise<void> {
 		if (this.loaded) return;
+		this.failed = false;
 		try {
 			const { designs, isSet } = await getDesignsSetting();
 			// First run (setting never written): pull the v1 client's print presets
@@ -26,39 +33,51 @@ class LabelDesigns {
 			if (!isSet) {
 				const imported = await importV1Presets();
 				if (imported.length > 0) {
+					await saveDesigns(imported);
 					this.designs = imported;
-					await this.persist();
 				} else {
 					this.designs = designs;
 				}
 			} else {
 				this.designs = designs;
 			}
+			this.loaded = true;
 		} catch (e) {
 			console.error('Failed to load label designs', e);
-		} finally {
-			this.loaded = true;
+			this.failed = true;
 		}
 	}
 
-	private async persist(): Promise<void> {
-		await saveDesigns($state.snapshot(this.designs) as LabelDesign[]);
+	/**
+	 * Apply one change to the designs as stored right now, then save and show the result.
+	 * The setting holds every design in one value, so posting this tab's own copy would
+	 * undo whatever another tab or device saved since it was loaded.
+	 */
+	private update(change: (stored: LabelDesign[]) => LabelDesign[]): Promise<void> {
+		const run = this.queue.then(async () => {
+			const { designs } = await getDesignsSetting();
+			const next = change(designs);
+			await saveDesigns(next);
+			this.designs = next;
+		});
+		this.queue = run.catch(() => {});
+		return run;
 	}
 
 	/** Create and persist a fresh design; returns it. */
 	async create(): Promise<LabelDesign> {
 		const design = newDesign(uid());
-		this.designs = [...this.designs, design];
-		await this.persist();
+		await this.update((stored) => [...stored, design]);
 		return design;
 	}
 
 	/** Insert or replace a design by id, then persist. */
 	async save(design: LabelDesign): Promise<void> {
-		const idx = this.designs.findIndex((d) => d.id === design.id);
-		if (idx === -1) this.designs = [...this.designs, design];
-		else this.designs = this.designs.map((d) => (d.id === design.id ? design : d));
-		await this.persist();
+		await this.update((stored) =>
+			stored.some((d) => d.id === design.id)
+				? stored.map((d) => (d.id === design.id ? design : d))
+				: [...stored, design]
+		);
 	}
 
 	/** Duplicate a design under a new id/name; returns the copy. */
@@ -70,14 +89,12 @@ class LabelDesigns {
 			id: uid(),
 			name: `${src.name} copy`
 		};
-		this.designs = [...this.designs, copy];
-		await this.persist();
+		await this.update((stored) => [...stored, copy]);
 		return copy;
 	}
 
 	async remove(id: string): Promise<void> {
-		this.designs = this.designs.filter((d) => d.id !== id);
-		await this.persist();
+		await this.update((stored) => stored.filter((d) => d.id !== id));
 	}
 }
 

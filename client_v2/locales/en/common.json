@@ -60,6 +60,7 @@
     "buttons.delete": "Delete",
     "buttons.edit": "Edit",
     "buttons.filter": "Filter",
+    "buttons.retry": "Try again",
     "buttons.save": "Save",
     "buttons.showArchived": "Show Archived",
     "buttons.showLotNumbers": "Show lot numbers",
