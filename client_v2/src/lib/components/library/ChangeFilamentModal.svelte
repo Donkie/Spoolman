@@ -269,16 +269,18 @@
 			return;
 		}
 		busy = true;
+		let created: Filament | null = null;
 		try {
-			const filamentId = creating
-				? (
-						await spoolSource.createFilament({
-							...toNewFilamentDraft(nf, nfWeights, filamentExtra),
-							// Dropped when the typed name matches an existing manufacturer —
-							// which is also when the inputs for it aren't shown.
-							vendorExtra: vendorIsNew ? vendorExtra : undefined
-						})
-					).id
+			if (creating) {
+				created = await spoolSource.createFilament({
+					...toNewFilamentDraft(nf, nfWeights, filamentExtra),
+					// Dropped when the typed name matches an existing manufacturer —
+					// which is also when the inputs for it aren't shown.
+					vendorExtra: vendorIsNew ? vendorExtra : undefined
+				});
+			}
+			const filamentId = created
+				? created.id
 				: chosen!.source === 'external'
 					? (await spoolSource.importExternalFilament(chosen!.ext)).id
 					: chosen!.filament.id;
@@ -291,6 +293,11 @@
 		} catch (e) {
 			console.error('Failed to change spool filament', e);
 			toasts.error(m['changeFilament.failed']());
+			// The filament is in the catalog by now: use it on the next try, don't add it again.
+			if (created) {
+				creating = false;
+				chosen = { source: 'catalog', filament: created };
+			}
 			busy = false;
 		}
 	}
