@@ -21,6 +21,9 @@ class Fields {
 	// Reactive so views can wait for the definitions rather than render against an
 	// empty list and then rearrange themselves once they arrive.
 	private loaded = $state<EntityType[]>([]);
+	// Loads `ensure()` has in flight. Every finished load re-runs the effects that call
+	// `ensure()`, so without this each of them would request the unfinished ones again.
+	private pending = new Set<EntityType>();
 
 	get(entity: EntityType): FieldDef[] {
 		return this.defs[entity] ?? [];
@@ -31,9 +34,11 @@ class Fields {
 		return this.loaded.includes(entity);
 	}
 
-	/** Load once (idempotent). */
+	/** Load once (idempotent). A failed load is requested again by the next call. */
 	ensure(entity: EntityType) {
-		if (!this.loaded.includes(entity)) void this.load(entity);
+		if (this.loaded.includes(entity) || this.pending.has(entity)) return;
+		this.pending.add(entity);
+		void this.load(entity).finally(() => this.pending.delete(entity));
 	}
 
 	async load(entity: EntityType) {
