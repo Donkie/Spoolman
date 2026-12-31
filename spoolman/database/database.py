@@ -6,6 +6,7 @@ import filecmp
 import logging
 import shutil
 import sqlite3
+import sys
 import threading
 import time
 from collections.abc import AsyncGenerator
@@ -14,6 +15,7 @@ from os import PathLike
 from pathlib import Path
 from typing import NamedTuple
 
+from alembic.script import ScriptDirectory
 from scheduler.asyncio.scheduler import Scheduler
 from sqlalchemy import URL, event
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
@@ -31,6 +33,12 @@ MIN_SECONDS_BETWEEN_ROTATIONS = 5 * 60
 
 # Name of the newest backup. Older ones get a .1 ... .N suffix.
 BACKUP_NAME = "spoolman.db"
+
+# Name of the copy taken before a schema upgrade. It must not match BACKUP_NAME.N, so that the
+# rotation neither counts nor deletes it.
+UPGRADE_BACKUP_NAME = "spoolman-before-upgrade-from-{revision}.db"
+
+MIGRATIONS_DIR = Path(__file__).parent.parent.parent / "migrations"
 
 # sqlite3's backup() retries forever while the source is locked. Give up after this long, so a lock
 # that never clears fails the backup loudly instead of hanging it (#1191).
@@ -252,6 +260,82 @@ class Database:
         self._last_rotation = time.monotonic()
         return BackupResult(newest, created=True)
 
+    def _get_stored_revision(self) -> str | None:
+        """Return the alembic revision stored in the SQLite file, or None if there is none yet."""
+        # Checked first, because connecting would create the file.
+        if self.connection_url.database is None or not Path(self.connection_url.database).exists():
+            return None
+        with closing(sqlite3.connect(self.connection_url.database, timeout=BACKUP_LOCK_TIMEOUT_SECONDS)) as conn:
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'alembic_version'").fetchone() is None:
+                return None
+            row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+        return row[0] if row else None
+
+    def backup_before_upgrade(self, backup_folder: str | PathLike[str]) -> BackupResult:
+        """Copy the database if the migrations are about to change its schema.
+
+        SQLite migrations are not atomic, so an interrupted one leaves a database that does not start.
+        There is one copy per old revision. An existing one is never overwritten, since after an
+        interrupted migration the live database is the damaged one.
+
+        Exits if the database was written by a newer version, as the migrations cannot run then.
+
+        Args:
+            backup_folder: The folder to store the copy in.
+
+        Returns:
+            BackupResult: The copy, if there is one, and whether it was created by this call.
+
+        """
+        if not self.is_file_based_sqlite():
+            return BackupResult(None, created=False)
+
+        folder = Path(backup_folder)
+        try:
+            stored = self._get_stored_revision()
+            if stored is None:
+                return BackupResult(None, created=False)
+
+            scripts = ScriptDirectory(str(MIGRATIONS_DIR))
+            if stored == scripts.get_current_head():
+                return BackupResult(None, created=False)
+
+            if stored not in {script.revision for script in scripts.walk_revisions()}:
+                logger.error(
+                    "The database %s has schema revision %s, which this version of Spoolman does not know. "
+                    "It was written by a newer version. Use that version or a later one, "
+                    "or restore a backup made with this version.",
+                    self.connection_url.database,
+                    stored,
+                )
+                sys.exit(1)
+
+            target = folder.joinpath(UPGRADE_BACKUP_NAME.format(revision=stored))
+            if target.exists():
+                logger.info("Keeping the existing copy from before the database upgrade: %s", target)
+                return BackupResult(target, created=False)
+
+            logger.info("The database schema will be upgraded from revision %s, copying the database first.", stored)
+            folder.mkdir(parents=True, exist_ok=True)
+            pending = folder.joinpath(f"{target.name}.pending")
+            pending.unlink(missing_ok=True)
+            try:
+                self.backup(pending)
+                shutil.move(pending, target)
+            finally:
+                pending.unlink(missing_ok=True)
+        except (OSError, sqlite3.Error) as exc:
+            # Starting has never required a working backup folder, so this must not stop it.
+            logger.warning(
+                "Could not copy the database to %s before upgrading it, continuing without a copy: %s",
+                folder,
+                exc,
+            )
+            return BackupResult(None, created=False)
+
+        logger.info("The database from before the upgrade is kept at %s", target)
+        return BackupResult(target, created=True)
+
 
 __db: Database | None = None
 
@@ -266,6 +350,18 @@ def setup_db(connection_url: URL) -> None:
     global __db  # noqa: PLW0603
     __db = Database(connection_url)
     __db.connect()
+
+
+def backup_global_db_before_upgrade() -> BackupResult:
+    """Copy the database if the migrations are about to change its schema.
+
+    Returns:
+        BackupResult: The copy, if there is one, and whether it was created by this call.
+
+    """
+    if __db is None:
+        raise RuntimeError("DB is not setup.")
+    return __db.backup_before_upgrade(env.get_backups_dir())
 
 
 async def backup_global_db(num_backups: int = 5) -> BackupResult:
