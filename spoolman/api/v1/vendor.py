@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from spoolman.api.v1.models import Message, Vendor, VendorEvent, extra_fields_request_description
@@ -25,6 +25,8 @@ router = APIRouter(
 
 
 class VendorParameters(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     name: str = Field(max_length=64, description="Vendor name.", examples=["Polymaker"])
     comment: str | None = Field(
         None,

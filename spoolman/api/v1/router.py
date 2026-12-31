@@ -3,9 +3,12 @@
 # ruff: noqa: D103
 
 import asyncio
+import json
 import logging
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 from starlette.responses import Response
@@ -42,6 +45,17 @@ async def itemnotfounderror_exception_handler(_request: Request, exc: ItemNotFou
         status_code=404,
         content={"message": exc.args[0]},
     )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_request: Request, exc: RequestValidationError) -> Response:
+    """Return FastAPI's standard 422 body, with NaN and Infinity in the echoed input as strings.
+
+    The errors repeat the rejected input, and JSONResponse refuses to serialize non-finite numbers,
+    so FastAPI's own handler turns the 422 for such a value into a 500.
+    """
+    errors = json.dumps(jsonable_encoder(exc.errors()))
+    return JSONResponse(status_code=422, content={"detail": json.loads(errors, parse_constant=str)})
 
 
 # Add a general info endpoint

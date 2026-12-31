@@ -337,3 +337,21 @@ def test_add_spool_spool_weight(random_filament: dict[str, Any]):
 
     # Clean up
     httpx.delete(f"{URL}/api/v1/spool/{spool['id']}").raise_for_status()
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity"])
+@pytest.mark.parametrize("field", ["price", "initial_weight", "spool_weight", "remaining_weight", "used_weight"])
+def test_add_spool_non_finite_number(random_filament: dict[str, Any], field: str, value: str):
+    """Test that NaN and Infinity are refused and no spool is created."""
+    # Execute. A raw body, since httpx's json= refuses to produce these values.
+    result = httpx.post(
+        f"{URL}/api/v1/spool",
+        content=f'{{"filament_id": {random_filament["id"]}, "{field}": {value}}}'.encode(),
+        headers={"Content-Type": "application/json"},
+    )
+
+    # Verify
+    assert result.status_code == 422
+    result = httpx.get(f"{URL}/api/v1/spool", params={"filament.id": random_filament["id"]})
+    result.raise_for_status()
+    assert result.json() == []
