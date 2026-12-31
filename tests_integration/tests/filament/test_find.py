@@ -507,3 +507,30 @@ def test_find_filaments_by_similar_color_100(filaments: Fixture):
         filaments_result,
         [filaments.filaments[0], filaments.filaments[1], filaments.filaments[2]],
     )
+
+
+def test_paging_with_tied_sort_values_returns_every_filament_once():
+    """Rows with equal sort values must keep their order between pages, or a page repeats one and drops another."""
+    # Setup
+    ids = []
+    for _ in range(60):
+        result = httpx.post(f"{URL}/api/v1/filament", json={"density": 1.25, "diameter": 1.75, "name": "Tied name"})
+        result.raise_for_status()
+        ids.append(result.json()["id"])
+
+    # Execute
+    paged_ids = []
+    for offset in range(0, len(ids), 10):
+        result = httpx.get(
+            f"{URL}/api/v1/filament",
+            params={"name": "Tied name", "sort": "name:asc", "limit": 10, "offset": offset},
+        )
+        result.raise_for_status()
+        paged_ids += [filament["id"] for filament in result.json()]
+
+    # Clean up
+    for filament_id in ids:
+        httpx.delete(f"{URL}/api/v1/filament/{filament_id}").raise_for_status()
+
+    # Verify
+    assert sorted(paged_ids) == sorted(ids)
