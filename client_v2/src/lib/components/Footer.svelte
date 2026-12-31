@@ -1,14 +1,9 @@
 <script lang="ts">
-	import { getInfo, type Info } from '$lib/api/info';
+	import { serverInfo } from '$lib/stores/serverInfo.svelte';
 	import * as m from '$lib/paraglide/messages';
 
-	let info = $state<Info | null>(null);
-
-	$effect(() => {
-		getInfo()
-			.then((i) => (info = i))
-			.catch((e) => console.error('Failed to load version info', e));
-	});
+	// Loaded once by the root layout.
+	let info = $derived(serverInfo.info);
 </script>
 
 <footer class="footer">
