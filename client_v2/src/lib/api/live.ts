@@ -23,6 +23,12 @@ export type LiveHandler = (event: LiveEvent) => void;
 export interface SubscribeOpts {
 	id?: string | number;
 	ids?: (string | number)[];
+	/**
+	 * The connection is back after a gap. Events sent meanwhile are lost — the server
+	 * keeps no backlog — and requests made meanwhile may have failed, so whatever this
+	 * subscriber shows has to be fetched again. Not called for the first connect.
+	 */
+	onReconnect?: () => void;
 }
 
 export interface LiveConnection {
@@ -42,6 +48,8 @@ interface ResourceSocket {
 	closed: boolean;
 	/** Consecutive failed connects; drives exponential reconnect backoff. */
 	attempts: number;
+	/** Whether a connect was tried before, which makes the next one a reconnect. */
+	tried: boolean;
 }
 
 // Reconnect backoff. A dropped backend (restart, crash, laptop sleep) used to be
@@ -80,7 +88,14 @@ class WebSocketLive implements LiveConnection {
 	constructor() {
 		if (typeof window !== 'undefined') {
 			const wake = () => this.reconnectAllNow();
-			window.addEventListener('online', wake);
+			window.addEventListener('online', () => {
+				// A short outage can fail requests without killing the sockets, and those
+				// that survived will not report a reconnect.
+				for (const sock of this.sockets.values()) {
+					if (sock.ws?.readyState === WebSocket.OPEN) this.notifyReconnect(sock);
+				}
+				wake();
+			});
 			document.addEventListener('visibilitychange', () => {
 				if (!document.hidden) wake();
 			});
@@ -106,7 +121,8 @@ class WebSocketLive implements LiveConnection {
 				reconnectTimer: null,
 				pingTimer: null,
 				closed: false,
-				attempts: 0
+				attempts: 0,
+				tried: false
 			};
 			this.sockets.set(resource, sock);
 			this.open(resource, sock);
@@ -116,6 +132,8 @@ class WebSocketLive implements LiveConnection {
 
 	private open(resource: Resource, sock: ResourceSocket) {
 		if (typeof WebSocket === 'undefined') return; // SSR / no WS support
+		const reconnect = sock.tried;
+		sock.tried = true;
 		let ws: WebSocket;
 		try {
 			ws = new WebSocket(wsUrl('/' + resource));
@@ -173,6 +191,7 @@ class WebSocketLive implements LiveConnection {
 				if (ws.readyState === WebSocket.OPEN) ws.send('ping');
 			}, 25000);
 			sock.pingTimer = pingTimer;
+			if (reconnect) this.notifyReconnect(sock);
 		};
 
 		ws.onclose = () => {
@@ -193,6 +212,10 @@ class WebSocketLive implements LiveConnection {
 		};
 
 		ws.onerror = () => ws.close();
+	}
+
+	private notifyReconnect(sock: ResourceSocket) {
+		for (const sub of sock.subs) sub.opts.onReconnect?.();
 	}
 
 	private scheduleReconnect(resource: Resource, sock: ResourceSocket) {

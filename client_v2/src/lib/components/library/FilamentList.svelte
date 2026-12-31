@@ -110,7 +110,7 @@
 	}
 	$effect(() => {
 		const offs = (['spool', 'filament', 'vendor'] as const).map((resource) =>
-			live.subscribe(resource, {}, bumpRevision)
+			live.subscribe(resource, { onReconnect: bumpRevision }, bumpRevision)
 		);
 		return () => {
 			offs.forEach((off) => off());
