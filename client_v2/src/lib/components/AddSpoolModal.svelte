@@ -56,6 +56,12 @@
 	let chosen = $state<Choice | null>(null);
 	let creating = $state(false);
 	let submitting = $state(false);
+	let submitError = $state('');
+	// The filament created by an attempt that then failed on its spools, see `submit`.
+	let createdFilament: Filament | null = null;
+	// Counts up on every reset, so an attempt still running for a dialog that has since
+	// been closed can tell that the form on screen is no longer its own.
+	let session = 0;
 	let locations = $state<string[]>([]);
 	// The filament the current new-filament form was copied from, if any. Drives
 	// the "duplicate of X" heading, the rename nudge, and the extra-field carry-over.
@@ -267,6 +273,8 @@
 		firstUsed = undefined;
 		lastUsed = undefined;
 		extraValues = withDefaults('spool', {});
+		submitError = '';
+		createdFilament = null;
 		// Every route into step 2 lands here, so this is where the form goes quiet
 		// again: pick a different filament and you start over, not mid-argument.
 		clearValidation();
@@ -340,6 +348,9 @@
 		cloneSource = null;
 		clearValidation();
 		submitting = false;
+		submitError = '';
+		createdFilament = null;
+		session++;
 	}
 	function close() {
 		reset();
@@ -358,11 +369,15 @@
 			return;
 		}
 		submitting = true;
+		submitError = '';
+		const attempt = session;
+		const n = countN;
+		let added = 0;
+		// Set when this submit (or a failed one before it) created a filament, so "Add &
+		// new" can offer the next colour of it without going back through search.
+		let created = createdFilament;
 		try {
 			let filamentId: number;
-			// Set when this submit created a filament, so "Add & new" can offer the
-			// next colour of it without going back through search.
-			let created: Filament | null = null;
 			if (creating) {
 				// Weight/spool weight/price come from the spool block: this flow writes
 				// each of them to both records.
@@ -382,7 +397,6 @@
 				filamentId = Number(chosen!.filament.id);
 			}
 
-			const n = countN;
 			const net = parseDecimal(netWeight) ?? 0;
 			const spool = parseDecimal(spoolWeight) ?? 0;
 			const body: Record<string, unknown> = {
@@ -405,7 +419,7 @@
 			if (lastUsed) body.last_used = lastUsed;
 			if (Object.keys(extraValues).length) body.extra = extraValues;
 
-			for (let i = 0; i < n; i++) await spoolSource.createSpool(body);
+			for (; added < n; added++) await spoolSource.createSpool(body);
 			if (andAnother && created) {
 				// Just added a brand-new filament: the overwhelmingly likely next entry
 				// is a sibling of it (the multi-colour shopping trip this flow exists
@@ -420,6 +434,17 @@
 			}
 		} catch (e) {
 			console.error('Failed to add spools', e);
+			if (attempt !== session) return;
+			// Leave the form describing only what is still missing, so pressing Add again
+			// continues instead of starting over: the filament is in the catalog by now, and
+			// the count covers the spools that were not created.
+			if (created) {
+				createdFilament = created;
+				creating = false;
+				chosen = { source: 'catalog', filament: created };
+			}
+			count = String(n - added);
+			submitError = added > 0 ? m['add.failedPartly']({ added, total: n }) : m['add.failed']();
 			submitting = false;
 		}
 	}
@@ -866,6 +891,7 @@
 
 					<ExtraFieldsSection entity="spool" extra={extraValues} onchange={setExtra} />
 
+					{#if submitError}<div class="err submit-err" role="alert">{submitError}</div>{/if}
 					<div class="submit-row">
 						<div class="summary">{summary}</div>
 						<div class="actions">
@@ -1202,6 +1228,10 @@
 		margin-top: 4px;
 		font-size: 11px;
 		color: var(--danger-soft);
+	}
+	.submit-err {
+		margin-top: 14px;
+		font-size: 12.5px;
 	}
 	.req {
 		color: var(--accent-soft);

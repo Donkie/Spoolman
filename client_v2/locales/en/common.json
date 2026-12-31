@@ -17,6 +17,8 @@
     "add.manufacturerPlaceholder": "e.g. Polymaker",
     "add.filamentNamePlaceholder": "e.g. PolyTerra Matte Sage",
     "add.nameHint": "Include the color — it’s what tells your filaments apart.",
+    "add.failed": "Couldn’t add the spools.",
+    "add.failedPartly": "Only {{added}} of {{total}} spools were added. Press Add again to add the rest.",
     "add.fill.full": "Full",
     "add.fillLevel": "Fill level",
     "add.importNote": "This filament will be added to your catalog when you add the spools.",
