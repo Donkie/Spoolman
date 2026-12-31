@@ -44,6 +44,8 @@
 		"vitest": "^4.1.11"
 	},
 	"dependencies": {
+		"@fontsource/ibm-plex-mono": "^6.0.2",
+		"@fontsource/ibm-plex-sans": "^6.0.2",
 		"@lucide/svelte": "^1.28.0",
 		"fflate": "^0.8.3",
 		"konva": "^10.3.0",
