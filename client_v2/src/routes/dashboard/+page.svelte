@@ -2,6 +2,7 @@
 	/* eslint-disable svelte/no-navigation-without-resolve --
 	   Every href below comes from a src/lib/library/params.ts helper, which already
 	   resolves against the deploy base path; resolving again would double-apply it. */
+	import Button from '$components/Button.svelte';
 	import Swatch from '$components/Swatch.svelte';
 	import type { Spool } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
@@ -18,7 +19,13 @@
 	import { weightAuto } from '$lib/utils/format';
 	import * as m from '$lib/paraglide/messages';
 	import { dashboardFields, DEFAULT_FIELD_KEY, type DashboardField } from '$lib/dashboard/fields';
-	import { loadLayout, saveGroups, saveSpoolOrders, type DashboardLayout } from '$lib/dashboard/layout';
+	import {
+		loadLayout,
+		orderNeedsSave,
+		saveGroups,
+		saveSpoolOrders,
+		type DashboardLayout
+	} from '$lib/dashboard/layout';
 	import { fieldKeyFromUrl, gotoField, rememberFieldKey, rememberedFieldKey } from '$lib/dashboard/params';
 	import { page } from '$app/state';
 	import { dndzone, type DndEvent } from 'svelte-dnd-action';
@@ -114,7 +121,10 @@
 	// Loaded once for the whole page, not per view: it holds every field's layout anyway, and
 	// re-reading it on each switch would race with an order this page had only just saved.
 	let layout = $state<DashboardLayout>({ groups: {}, spoolOrders: {} });
+	// Set only once the saved layout is in hand. Nothing may be saved before that: the setting
+	// holds every board in one value, so saving on top of a failed load would wipe the others.
 	let layoutLoaded = $state(false);
+	let layoutFailed = $state(false);
 	let groupOrder = $derived(layout.groups[field.key] ?? []);
 	let spoolOrders = $derived(layout.spoolOrders[field.key] ?? {});
 
@@ -130,6 +140,7 @@
 	type Bucket = { spools: Spool[]; total: number; loading: boolean; done: boolean; started: boolean };
 	let buckets = $state<Record<string, Bucket>>({});
 	let groupsLoaded = $state(false);
+	let groupsFailed = $state(false);
 
 	// Always read the entry back out of the state proxy after creating it — the object literal
 	// itself isn't reactive, so mutating it wouldn't update the UI.
@@ -186,6 +197,8 @@
 					signal
 				})
 			);
+			// The view was left in the meantime; `buckets` belongs to another board by now.
+			if (signal.aborted) return;
 			// A NULL value and an empty-string one are distinct rows to the database but the
 			// same "unassigned" card here, so counts are summed by key.
 			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- transient local, not reactive state
@@ -206,11 +219,13 @@
 				b.spools = [];
 				b.done = true;
 			}
+			groupsLoaded = true;
+			groupsFailed = false;
 		} catch (e) {
 			if (isAbortError(e, signal)) return;
 			console.error('Failed to load dashboard groups', e);
-		} finally {
-			groupsLoaded = true;
+			// A failed refresh leaves the board as it was; only a first load has nothing to show.
+			groupsFailed = !groupsLoaded;
 		}
 	}
 
@@ -315,20 +330,30 @@
 	}
 
 	// Loaded once for the page, on its own controller — it outlives any single view mode.
+	const layoutAbort = new AbortController();
+	async function loadSavedLayout() {
+		layoutFailed = false;
+		try {
+			layout = await loadLayout(layoutAbort.signal);
+			layoutLoaded = true;
+		} catch (e) {
+			if (isAbortError(e, layoutAbort.signal)) return;
+			console.error('Failed to load dashboard layout', e);
+			layoutFailed = true;
+		}
+	}
 	$effect(() => {
-		const abort = new AbortController();
-		(async () => {
-			try {
-				layout = await loadLayout(abort.signal);
-			} catch (e) {
-				if (isAbortError(e, abort.signal)) return;
-				console.error('Failed to load dashboard layout', e);
-			} finally {
-				layoutLoaded = true;
-			}
-		})();
-		return () => abort.abort();
+		void loadSavedLayout();
+		return () => layoutAbort.abort();
 	});
+
+	function retryLoad() {
+		if (layoutFailed) void loadSavedLayout();
+		if (groupsFailed) {
+			groupsFailed = false;
+			void loadGroups(field.key);
+		}
+	}
 
 	// A remote spool change is applied to the loaded cards directly — reloading them all would
 	// undo the point of paging. Counts (and any group that just came into or out of existence)
@@ -384,6 +409,7 @@
 
 		buckets = {};
 		groupsLoaded = false;
+		groupsFailed = false;
 		cards = [];
 		editingKey = null;
 		pageAbort = new AbortController();
@@ -455,7 +481,7 @@
 		const desired = buildCards();
 		cards = desired;
 		const keys = desired.map((c) => c.key);
-		if (JSON.stringify(keys) !== JSON.stringify(groupOrder)) saveOrder(keys);
+		if (orderNeedsSave(groupOrder, keys)) saveOrder(keys);
 	});
 
 	// Arming the grid's drag zone from the grip has to happen BEFORE the press reaches the
@@ -668,7 +694,9 @@
 			<span class="hint">{m['dashboard.dragHint']({ field: field.label })}</span>
 		{/if}
 		{#if !field.choices}
-			<button class="add" onclick={addGroup}><Plus size={14} /> {m['dashboard.newGroup']()}</button>
+			<button class="add" onclick={addGroup} disabled={!layoutLoaded || !groupsLoaded}
+				><Plus size={14} /> {m['dashboard.newGroup']()}</button
+			>
 		{/if}
 	</div>
 
@@ -797,7 +825,12 @@
 		{/each}
 	</div>
 
-	{#if isEmpty}
+	{#if layoutFailed || groupsFailed}
+		<div class="load-failed" role="alert">
+			<p>{m['library.apiError']()}</p>
+			<Button onclick={retryLoad}>{m['buttons.retry']()}</Button>
+		</div>
+	{:else if isEmpty}
 		<p class="no-groups">{m['dashboard.emptyHelp']()}</p>
 	{/if}
 </div>
@@ -911,6 +944,10 @@
 	}
 	.add:hover {
 		border-color: var(--accent);
+	}
+	.add:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 	/* Centered when there are only a few cards; wraps and fills the full width once enough
 	 * cards are present to need it. */
@@ -1115,6 +1152,15 @@
 	}
 	.chip-subtitle .low {
 		color: var(--danger-soft);
+	}
+	.load-failed {
+		margin: 18vh auto 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 16px;
+		font-size: 13px;
+		color: var(--text-dim);
 	}
 	.no-groups {
 		margin: 18vh auto 0;

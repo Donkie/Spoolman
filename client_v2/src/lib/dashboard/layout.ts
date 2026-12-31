@@ -37,6 +37,16 @@ export async function loadLayout(signal?: AbortSignal): Promise<DashboardLayout>
 	return { groups, spoolOrders };
 }
 
+/**
+ * Whether the card order on screen has to be written back to the saved one. The unassigned
+ * card is hidden while nothing is unassigned; that alone is no change, and saving it would
+ * lose the place the card was given.
+ */
+export function orderNeedsSave(saved: string[], shown: string[]): boolean {
+	const expected = shown.includes('') ? saved : saved.filter((key) => key !== '');
+	return JSON.stringify(shown) !== JSON.stringify(expected);
+}
+
 export function saveGroups(groups: DashboardLayout['groups']): void {
 	setSetting('dashboard_groups', groups).catch((e) => console.error('Failed to save dashboard groups', e));
 }
