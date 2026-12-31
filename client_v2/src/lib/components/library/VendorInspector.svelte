@@ -37,7 +37,7 @@
 	// dialog counts these filaments, so a stale count would misstate what a delete
 	// is about to orphan.
 	let revision = $state(0);
-	$effect(() => live.subscribe('filament', {}, () => revision++));
+	$effect(() => live.subscribe('filament', { onReconnect: () => revision++ }, () => revision++));
 	$effect(() => {
 		const id = vendorId;
 		void revision;

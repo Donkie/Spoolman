@@ -89,7 +89,7 @@
 	let revision = $state(0);
 	// Archived spools are hidden by default here, same as in the library list.
 	let showArchived = $state(false);
-	$effect(() => live.subscribe('spool', {}, () => revision++));
+	$effect(() => live.subscribe('spool', { onReconnect: () => revision++ }, () => revision++));
 	// Aggregate remaining weight across the currently-listed spools, so the header
 	// answers "how much of this filament do I actually have?" (#572, #347, #265).
 	// Follows the same `spools` list, so it respects the showArchived toggle for free.

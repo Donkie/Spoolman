@@ -7,6 +7,8 @@
 	import type { Selection } from '$lib/types';
 	import { inventory } from '$lib/stores/inventory.svelte';
 	import { spoolSource } from '$lib/api/spoolSource';
+	import { live } from '$lib/api/live';
+	import { isAbortError } from '$lib/api/http';
 	import * as m from '$lib/paraglide/messages';
 
 	let { selection }: { selection: Selection | null } = $props();
@@ -51,18 +53,43 @@
 			if (err) console.warn('deep-link fetch failed', err);
 			loading = false;
 		};
-		const p =
-			s.kind === 'spool'
-				? spoolSource.fetchSpool(Number(s.id), ctrl.signal)
-				: s.kind === 'filament'
-					? spoolSource.fetchFilament(s.id, ctrl.signal)
-					: spoolSource.fetchVendor(s.id, ctrl.signal);
-		p.then(() => done()).catch(done);
+		fetchSelected(s, ctrl.signal)
+			.then(() => done())
+			.catch(done);
 
 		return () => {
 			// Cancelled before it answered: forget the attempt, so whichever run
 			// comes next asks again instead of waiting on a request that is gone.
 			if (pending) attempted = '';
+			ctrl.abort();
+		};
+	});
+
+	function fetchSelected(s: Selection, signal: AbortSignal) {
+		if (s.kind === 'spool') return spoolSource.fetchSpool(Number(s.id), signal);
+		if (s.kind === 'filament') return spoolSource.fetchFilament(s.id, signal);
+		return spoolSource.fetchVendor(s.id, signal);
+	}
+
+	// Live events keep the cached entity current, but those sent while the connection
+	// was down are lost, and the list only refetches the rows on its own page. So the
+	// selected entity is fetched again after a reconnect, and dropped if it was deleted
+	// in the meantime.
+	$effect(() => {
+		if (!key) return;
+		const s = untrack(() => sel)!;
+		const ctrl = new AbortController();
+		const refetch = () =>
+			void fetchSelected(s, ctrl.signal)
+				.then((entity) => {
+					if (!entity) inventory.ingest({ type: 'deleted', resource: s.kind, id: s.id });
+				})
+				.catch((e) => {
+					if (!isAbortError(e, ctrl.signal)) console.error('Failed to refetch the selection', e);
+				});
+		const off = live.subscribe(s.kind, { onReconnect: refetch }, () => {});
+		return () => {
+			off();
 			ctrl.abort();
 		};
 	});
