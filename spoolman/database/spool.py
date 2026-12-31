@@ -137,11 +137,15 @@ async def create(
 
 
 async def get_by_id(db: AsyncSession, spool_id: int) -> models.Spool:
-    """Get a spool object from the database by the unique ID."""
+    """Get a spool object from the database by the unique ID.
+
+    Loads what a response shows: the filament and its vendor here, and the `extra` and `tags`
+    collections of all three through their selectin default.
+    """
     spool = await db.get(
         models.Spool,
         spool_id,
-        options=[joinedload("*")],  # Load all nested objects as well
+        options=[joinedload(models.Spool.filament).joinedload(models.Filament.vendor)],
     )
     if spool is None:
         raise ItemNotFoundError(f"No spool with ID {spool_id} found.")
