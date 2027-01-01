@@ -53,6 +53,10 @@ logger = logging.getLogger(__name__)
 
 def utc_timezone_naive(dt: datetime) -> datetime:
     """Convert a datetime object to UTC and remove timezone info."""
+    if dt.tzinfo is None:
+        # No offset given, so it is already UTC, as the date filters read it too (see
+        # parse_datetime_filter_bound). astimezone() would assume the server's local time instead.
+        return dt
     return dt.astimezone(tz=timezone.utc).replace(tzinfo=None)
 
 
