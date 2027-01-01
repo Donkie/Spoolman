@@ -226,6 +226,8 @@ async def startup() -> None:
     logger.info("Setting up database...")
     database.setup_db(database.get_connection_url())
 
+    database.backup_global_db_before_upgrade()
+
     logger.info("Performing migrations...")
     # Run alembic in a subprocess.
     # There is some issue with the uvicorn worker that causes the process to hang when running alembic directly.
