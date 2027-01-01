@@ -206,11 +206,12 @@ def add_file_logging() -> None:
 @app.on_event("startup")
 async def startup() -> None:
     """Run the service's startup sequence."""
-    # Check that the data directory is writable
-    env.check_write_permissions()
-
-    # Don't add file logging until we have verified that the data directory is writable
-    add_file_logging()
+    file_logging = env.is_file_logging_enabled()
+    using_sqlite = env.get_database_type() in (None, env.DatabaseType.SQLITE)
+    if file_logging or using_sqlite:
+        env.check_write_permissions()
+    if file_logging:
+        add_file_logging()
 
     logger.info(
         "Starting Spoolman v%s (commit: %s) (built: %s)",
@@ -220,8 +221,10 @@ async def startup() -> None:
     )
 
     logger.info("Using data directory: %s", env.get_data_dir().resolve())
-    logger.info("Using logs directory: %s", env.get_logs_dir().resolve())
-    logger.info("Using backups directory: %s", env.get_backups_dir().resolve())
+    if file_logging:
+        logger.info("Using logs directory: %s", env.get_logs_dir().resolve())
+    if using_sqlite:
+        logger.info("Using backups directory: %s", env.get_backups_dir().resolve())
 
     logger.info("Setting up database...")
     database.setup_db(database.get_connection_url())

@@ -171,6 +171,18 @@ def get_password() -> str | None:
     return os.getenv("SPOOLMAN_DB_PASSWORD")
 
 
+def is_file_logging_enabled() -> bool:
+    """Get whether Spoolman should write rotating log files. Defaults to True."""
+    file_logging = os.getenv("SPOOLMAN_FILE_LOGGING", "TRUE").upper()
+    if file_logging in {"FALSE", "0"}:
+        return False
+    if file_logging in {"TRUE", "1"}:
+        return True
+    raise ValueError(
+        f"Failed to parse SPOOLMAN_FILE_LOGGING variable: Unknown value '{file_logging}'.",
+    )
+
+
 def get_logging_level() -> int:
     """Get the logging level from environment variables.
 
