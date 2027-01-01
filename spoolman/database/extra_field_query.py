@@ -181,6 +181,8 @@ def _get_field_table_for_entity(entity_type: EntityType) -> type[models.Base]:
         return models.FilamentField
     if entity_type == EntityType.vendor:
         return models.VendorField
+    if entity_type == EntityType.location:
+        return models.LocationField
     raise ValueError(f"Unknown entity type: {entity_type}")
 
 
@@ -192,6 +194,9 @@ def _get_entity_id_column(field_table: type[models.Base]) -> InstrumentedAttribu
         return models.FilamentField.filament_id
     if field_table == models.VendorField:
         return models.VendorField.vendor_id
+    if field_table == models.LocationField:
+        # Locations are not rows; their name is what identifies them.
+        return models.LocationField.location
     raise ValueError(f"Unknown field table: {field_table}")
 
 

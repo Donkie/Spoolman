@@ -136,7 +136,7 @@ export interface PlaceholderItem {
 	label?: string;
 }
 export interface PlaceholderGroup {
-	entity: EntityType;
+	entity: Exclude<EntityType, 'location'>;
 	labelKey: () => string;
 	items: PlaceholderItem[];
 }
@@ -203,7 +203,7 @@ const FIXED_GROUPS: PlaceholderGroup[] = [
  * spool fields are omitted from the palette.
  */
 export function getPlaceholderGroups(
-	extraFields: Record<EntityType, FieldDef[]>,
+	extraFields: Record<Exclude<EntityType, 'location'>, FieldDef[]>,
 	kind: LabelKind = 'spool'
 ): PlaceholderGroup[] {
 	return FIXED_GROUPS.filter((group) => kind !== 'filament' || group.entity !== 'spool').map((group) => {

@@ -19,7 +19,8 @@
 	const ENTITIES: { key: EntityType; label: () => string }[] = [
 		{ key: 'spool', label: m['library.section.spool'] },
 		{ key: 'filament', label: m['library.section.filament'] },
-		{ key: 'vendor', label: m['filament.fields.vendor'] }
+		{ key: 'vendor', label: m['filament.fields.vendor'] },
+		{ key: 'location', label: m['spool.fields.location'] }
 	];
 
 	const FIELD_TYPE_LABELS: Record<FieldType, () => string> = {

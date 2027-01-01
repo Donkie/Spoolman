@@ -15,6 +15,8 @@
 	import { libraryHref } from '$lib/library/params';
 	import { truncTitle } from '$lib/actions/truncated';
 	import { extraFieldsHref } from '$lib/settings/params';
+	import LocationFieldsModal from '$components/LocationFieldsModal.svelte';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import { weightAuto } from '$lib/utils/format';
 	import * as m from '$lib/paraglide/messages';
 	import { dashboardFields, DEFAULT_FIELD_KEY, type DashboardField } from '$lib/dashboard/fields';
@@ -77,6 +79,7 @@
 
 	$effect(() => {
 		fields.ensure('spool');
+		fields.ensure('location');
 	});
 
 	let fieldsReady = $derived(fields.isLoaded('spool'));
@@ -141,6 +144,8 @@
 	let editingKey = $state<string | null>(null);
 	let editValue = $state('');
 	let renameError = $state('');
+	/** The location whose extra fields are open. */
+	let fieldsFor = $state<string | null>(null);
 
 	// The live drag state. `cards` is the structure the drag zones bind to and mutate
 	// directly; it is rebuilt from the data above whenever nothing is being dragged.
@@ -729,6 +734,16 @@
 						</span>
 					{/if}
 					<span class="card-meta">{m['dashboard.spoolCount']({ count: card.total })}</span>
+					{#if field.key === 'location' && card.key !== UNASSIGNED && fields.get('location').length && editingKey !== card.key}
+						<button
+							class="card-fields"
+							aria-label={m['settings.extraFields.tab']()}
+							title={m['settings.extraFields.tab']()}
+							onclick={() => (fieldsFor = card.key)}
+						>
+							<SlidersHorizontal size={14} />
+						</button>
+					{/if}
 					{#if card.key !== UNASSIGNED && card.total === 0 && !field.choices && editingKey !== card.key}
 						<button
 							class="card-delete"
@@ -801,6 +816,8 @@
 		<p class="no-groups">{m['dashboard.emptyHelp']()}</p>
 	{/if}
 </div>
+
+<LocationFieldsModal name={fieldsFor} onclose={() => (fieldsFor = null)} />
 
 <style>
 	.page {
@@ -992,6 +1009,19 @@
 	.card-meta {
 		font-size: 11px;
 		color: var(--text-dim);
+	}
+	.card-fields {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		padding: 2px;
+		border: none;
+		background: none;
+		color: var(--text-faint);
+		cursor: pointer;
+	}
+	.card-fields:hover {
+		color: var(--text);
 	}
 	.card-delete {
 		display: inline-flex;

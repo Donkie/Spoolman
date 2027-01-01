@@ -12,7 +12,7 @@ export const ENTITY_PARAM = 'fields';
 /** Anchor on the Settings page's extra-fields section, so links scroll to it. */
 export const EXTRA_FIELDS_ANCHOR = 'extra-fields';
 
-const ENTITIES: EntityType[] = ['spool', 'filament', 'vendor'];
+const ENTITIES: EntityType[] = ['spool', 'filament', 'vendor', 'location'];
 
 /** The entity tab the URL asks for, or null when it doesn't say (or says nonsense). */
 export function entityFromUrl(params: URLSearchParams): EntityType | null {
