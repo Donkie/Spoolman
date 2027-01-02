@@ -98,11 +98,16 @@ async def create(
 
 
 async def get_by_id(db: AsyncSession, filament_id: int) -> models.Filament:
-    """Get a filament object from the database by the unique ID."""
+    """Get a filament object from the database by the unique ID.
+
+    Loads what a response shows: the vendor here, and the `extra` and `tags` collections through
+    their selectin default. `spools` is left unloaded, since a filament can have hundreds and no
+    caller reads them; deleting a filament loads them itself, during the flush.
+    """
     filament = await db.get(
         models.Filament,
         filament_id,
-        options=[joinedload("*")],  # Load all nested objects as well
+        options=[joinedload(models.Filament.vendor)],
     )
     if filament is None:
         raise ItemNotFoundError(f"No filament with ID {filament_id} found.")
