@@ -545,3 +545,35 @@ def test_find_spools_sort_last_used_puts_never_used_last(random_filament: dict[s
     finally:
         for spool_id in spool_ids:
             httpx.delete(f"{URL}/api/v1/spool/{spool_id}").raise_for_status()
+
+
+def test_paging_with_tied_sort_values_returns_every_spool_once(random_empty_filament: dict[str, Any]):
+    """Rows with equal sort values must keep their order between pages, or a page repeats one and drops another."""
+    # Setup
+    ids = []
+    for _ in range(60):
+        result = httpx.post(f"{URL}/api/v1/spool", json={"filament_id": random_empty_filament["id"]})
+        result.raise_for_status()
+        ids.append(result.json()["id"])
+
+    # Execute
+    paged_ids = []
+    for offset in range(0, len(ids), 10):
+        result = httpx.get(
+            f"{URL}/api/v1/spool",
+            params={
+                "filament.id": random_empty_filament["id"],
+                "sort": "filament.name:asc",
+                "limit": 10,
+                "offset": offset,
+            },
+        )
+        result.raise_for_status()
+        paged_ids += [spool["id"] for spool in result.json()]
+
+    # Clean up
+    for spool_id in ids:
+        httpx.delete(f"{URL}/api/v1/spool/{spool_id}").raise_for_status()
+
+    # Verify
+    assert sorted(paged_ids) == sorted(ids)

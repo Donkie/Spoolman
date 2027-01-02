@@ -174,6 +174,11 @@ async def find(
             field = parse_nested_field(models.Filament, fieldstr)
             stmt = stmt.order_by(*order_by_clauses([field], order))
 
+    # Break ties on the primary key. Without a total order the database may arrange tied rows
+    # differently for each page, so a page repeats one row and another is never returned.
+    if sort_by is None or "id" not in sort_by:
+        stmt = stmt.order_by(models.Filament.id.asc())
+
     if limit is not None:
         total_count_stmt = stmt.with_only_columns(func.count(), maintain_column_froms=True).order_by(None)
         total_count = (await db.execute(total_count_stmt)).scalar()

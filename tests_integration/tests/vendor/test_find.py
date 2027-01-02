@@ -211,3 +211,30 @@ def test_find_vendors_by_empty_external_id(vendors: Fixture):
     # Verify
     vendors_result = result.json()
     assert_lists_compatible(vendors_result, [vendors.vendors[0], vendors.vendors[2]])
+
+
+def test_paging_with_tied_sort_values_returns_every_vendor_once():
+    """Rows with equal sort values must keep their order between pages, or a page repeats one and drops another."""
+    # Setup
+    ids = []
+    for _ in range(60):
+        result = httpx.post(f"{URL}/api/v1/vendor", json={"name": "Tied name"})
+        result.raise_for_status()
+        ids.append(result.json()["id"])
+
+    # Execute
+    paged_ids = []
+    for offset in range(0, len(ids), 10):
+        result = httpx.get(
+            f"{URL}/api/v1/vendor",
+            params={"name": "Tied name", "sort": "name:asc", "limit": 10, "offset": offset},
+        )
+        result.raise_for_status()
+        paged_ids += [vendor["id"] for vendor in result.json()]
+
+    # Clean up
+    for vendor_id in ids:
+        httpx.delete(f"{URL}/api/v1/vendor/{vendor_id}").raise_for_status()
+
+    # Verify
+    assert sorted(paged_ids) == sorted(ids)
