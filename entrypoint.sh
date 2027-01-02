@@ -45,6 +45,18 @@ if [ "$(id -g app)" -ne "$PGID" ]; then
 fi
 
 if [ "$(id -u)" -eq 0 ]; then
+    # A new volume belongs to 1000 and a bind mount that Docker creates belongs to
+    # root. Hand it to "app" now, because "app" itself is not allowed to. A directory
+    # that "app" can already write to is left alone, whoever owns it. If this fails,
+    # the app explains what to do. The trailing slash resolves a symlinked directory;
+    # links inside it are not followed.
+    DATA_DIR=${SPOOLMAN_DIR_DATA:-/home/app/.local/share/spoolman}
+    if [ -d "$DATA_DIR" ] && gosu app test ! -w "$DATA_DIR" 2>/dev/null; then
+        echo "Data directory $DATA_DIR is not writable by $PUID:$PGID, changing its owner."
+        chown -R --preserve-root -- "$PUID:$PGID" "$DATA_DIR/" ||
+            echo "Warning: failed to change the owner of $DATA_DIR." >&2
+    fi
+
     exec gosu "app" "$0" "$@"
     # NOT REACHABLE
 fi
