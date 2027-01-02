@@ -162,10 +162,10 @@ class SpoolParameters(BaseModel):
 class SpoolUpdateParameters(SpoolParameters):
     filament_id: int | None = Field(None, description="The ID of the filament type of this spool.")
 
-    @field_validator("filament_id")
+    @field_validator("filament_id", "remaining_weight", "used_weight", "extra")
     @classmethod
-    def prevent_none(cls: type["SpoolUpdateParameters"], v: int | None) -> int | None:
-        """Prevent filament_id from being None."""
+    def prevent_none(cls: type["SpoolUpdateParameters"], v: object) -> object:
+        """Prevent filament_id, the weights and extra from being None."""
         if v is None:
             raise ValueError("Value must not be None.")
         return v

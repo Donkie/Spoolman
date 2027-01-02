@@ -191,10 +191,10 @@ class FilamentUpdateParameters(FilamentParameters):
     density: float | None = Field(None, gt=0, description="The density of this filament in g/cm3.", examples=[1.24])
     diameter: float | None = Field(None, gt=0, description="The diameter of this filament in mm.", examples=[1.75])
 
-    @field_validator("density", "diameter")
+    @field_validator("density", "diameter", "extra")
     @classmethod
-    def prevent_none(cls: type["FilamentUpdateParameters"], v: float | None) -> float | None:
-        """Prevent density and diameter from being None."""
+    def prevent_none(cls: type["FilamentUpdateParameters"], v: object) -> object:
+        """Prevent density, diameter and extra from being None."""
         if v is None:
             raise ValueError("Value must not be None.")
         return v
