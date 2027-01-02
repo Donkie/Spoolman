@@ -55,10 +55,10 @@ class VendorParameters(BaseModel):
 class VendorUpdateParameters(VendorParameters):
     name: str | None = Field(None, max_length=64, description="Vendor name.", examples=["Polymaker"])
 
-    @field_validator("name")
+    @field_validator("name", "extra")
     @classmethod
-    def prevent_none(cls: type["VendorUpdateParameters"], v: str | None) -> str | None:
-        """Prevent name from being None."""
+    def prevent_none(cls: type["VendorUpdateParameters"], v: object) -> object:
+        """Prevent name and extra from being None."""
         if v is None:
             raise ValueError("Value must not be None.")
         return v
